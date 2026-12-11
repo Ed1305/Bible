@@ -46,6 +46,7 @@ export default function SettingsPage() {
     window.addEventListener("beforeinstallprompt", handler);
     const installedHandler = () => setInstalled(true);
     window.addEventListener("appinstalled", installedHandler);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot read of client-only platform APIs (display-mode / userAgent)
     if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
     setIsIOS(/iphone|ipad|ipod/i.test(navigator.userAgent));
     return () => {
@@ -68,6 +69,7 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- eventually hydrates manifest + per-pack state from IndexedDB
     void refreshOfflineState();
   }, [refreshOfflineState]);
 

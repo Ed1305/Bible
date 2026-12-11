@@ -135,6 +135,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const rawU = localStorage.getItem(USER_KEY);
       const parsedS = rawS ? JSON.parse(rawS) : {};
       const parsedU = rawU ? JSON.parse(rawU) : {};
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates user state from localStorage on mount
       if (rawU) setUser((p) => ({ ...p, ...parsedU }));
       const theme: ThemeMode = parsedS.theme === "dark" ? "dark" : "light";
       let lastTestament: Testament =

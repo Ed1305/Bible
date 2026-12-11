@@ -33,6 +33,7 @@ export default function SearchPage() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(HISTORY_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydration from localStorage
       if (raw) setHistory(JSON.parse(raw));
     } catch {
       /* ignore */
@@ -57,6 +58,7 @@ export default function SearchPage() {
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale results when query drops below the threshold
       setResults([]);
       return;
     }
