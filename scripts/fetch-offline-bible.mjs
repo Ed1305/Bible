@@ -61,13 +61,14 @@ const REPO = "BibleNLP/ebible";
 const PACKS = [
   {
     code: "ESV",
-    label: "English — World English Bible",
+    label: "English — Berean Standard Bible",
     lang: "en",
-    corpus: "corpus/eng-eng_webbe.txt",
+    corpus: "corpus/eng-engbsb.txt",
     licence: "Public Domain",
-    note: "The ESV slot serves the World English Bible (British edition), a modern public-domain English translation.",
-    // Hebrew OT versification in the source → remap to English numbering.
-    sourceVersification: "org",
+    note: "The ESV slot serves the Berean Standard Bible — a modern, highly readable public-domain English translation; verses the BSB corpus doesn't cover (Joel 3:6-21, Malachi 4, a handful of OT boundaries) fall back to the World English Bible British edition.",
+    sourceVersification: "eng",
+    fallbackCorpus: "corpus/eng-eng_webbe.txt",
+    fallbackVersification: "org",
   },
   {
     code: "LSG",
@@ -220,6 +221,28 @@ function buildOrgToEng(engVrsText) {
   return map;
 }
 
+/**
+ * Parse `eng.vrs` book lines (e.g. "JOL 1:20 2:32 3:21") into a
+ * { [bookSlug]: { [chapter]: maxVerse } } table so we can trim trailing
+ * empty slots that come from the source corpus having extra Hebrew verses
+ * which don't exist in the English versification.
+ */
+function buildEngMaxVerse(engVrsText) {
+  const out = {};
+  for (const line of engVrsText.split(/\r?\n/)) {
+    const m = /^([A-Z0-9]{3})((?:\s+\d+:\d+)+)\s*$/.exec(line);
+    if (!m) continue;
+    const code = m[1];
+    const slug = CODE_TO_SLUG[code];
+    if (!slug) continue;
+    out[slug] ??= {};
+    for (const [, ch, v] of m[2].matchAll(/(\d+):(\d+)/g)) {
+      out[slug][Number(ch)] = Number(v);
+    }
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ *
  * Pack building
  * ------------------------------------------------------------------ */
@@ -328,6 +351,7 @@ async function main() {
   const vref = (await readLocalOrDownload("metadata/vref.txt")).split(/\r?\n/);
   const engVrs = await readLocalOrDownload("metadata/eng.vrs");
   const orgToEng = buildOrgToEng(engVrs);
+  const engMaxVerse = buildEngMaxVerse(engVrs);
   const bookChapterCount = loadBookChapterCount();
   console.log(`  vref.txt: ${vref.filter(Boolean).length} verse references`);
   console.log(`  org→eng remap entries: ${orgToEng.size}\n`);
@@ -341,6 +365,30 @@ async function main() {
     const text = await readLocalOrDownload(pack.corpus);
     const result = buildPack(pack, vref, text, orgToEng, bookChapterCount);
 
+    // Optional fallback: fill empty slots from a second corpus.
+    let fallbackFilled = 0;
+    if (pack.fallbackCorpus) {
+      const fbText = await readLocalOrDownload(pack.fallbackCorpus);
+      const fbPack = { ...pack, sourceVersification: pack.fallbackVersification };
+      const fb = buildPack(fbPack, vref, fbText, orgToEng, bookChapterCount);
+      for (const slug of Object.keys(fb.out)) {
+        result.out[slug] ??= {};
+        for (const ch of Object.keys(fb.out[slug])) {
+          const fbChapter = fb.out[slug][ch];
+          const primary = (result.out[slug][ch] ??= []);
+          for (let i = 0; i < fbChapter.length; i += 1) {
+            const fbText = (fbChapter[i] || "").trim();
+            if (!fbText) continue;
+            const primaryText = (primary[i] || "").trim();
+            if (primaryText) continue;
+            primary[i] = fbChapter[i];
+            fallbackFilled += 1;
+          }
+        }
+      }
+      console.log(`  · fallback ${pack.fallbackCorpus}: filled ${fallbackFilled} empty slots`);
+    }
+
     const packDir = join(OUT_DIR, pack.code);
     mkdirSync(packDir, { recursive: true });
     for (const stale of readdirSync(packDir)) {
@@ -353,9 +401,16 @@ async function main() {
     for (const slug of PROTESTANT_66) {
       const chapters = result.out[slug];
       if (!chapters) continue;
-      // Pad each chapter to the max verse index so array indices stay stable.
+      // Pad each chapter to the max verse index so array indices stay stable,
+      // then trim to the English versification's expected verse count so
+      // Hebrew-only trailing slots (e.g. Psalm 3:9 title) don't become
+      // visible blank verses in the reader.
       for (const ch of Object.keys(chapters)) {
         chapters[ch] = chapters[ch].map((v) => v ?? "");
+        const engMax = engMaxVerse[slug]?.[Number(ch)];
+        if (engMax && chapters[ch].length > engMax) {
+          chapters[ch] = chapters[ch].slice(0, engMax);
+        }
       }
       // Pad missing chapters up to the books.ts chapter count so the UI
       // can always navigate every chapter the user expects, even when the

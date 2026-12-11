@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-12-11T12:24:08.938Z",
+  "generatedAt": "2026-12-11T12:32:08.686Z",
   "packs": [
     {
       "code": "ESV",
-      "label": "English — World English Bible",
+      "label": "English — Berean Standard Bible",
       "lang": "en",
       "licence": "Public Domain",
-      "note": "The ESV slot serves the World English Bible (British edition), a modern public-domain English translation.",
-      "source": "BibleNLP/ebible/corpus/eng-eng_webbe.txt",
-      "versification": "org",
+      "note": "The ESV slot serves the Berean Standard Bible — a modern, highly readable public-domain English translation; verses the BSB corpus doesn't cover (Joel 3:6-21, Malachi 4, a handful of OT boundaries) fall back to the World English Bible British edition.",
+      "source": "BibleNLP/ebible/corpus/eng-engbsb.txt",
+      "versification": "eng",
       "books": 66,
       "chapters": 1189,
       "verses": 31102,
-      "filled": 31090,
-      "bytes": 4110036,
+      "filled": 31096,
+      "bytes": 3953856,
       "files": [
         "genesis",
         "exodus",
@@ -93,9 +93,9 @@
       "versification": "org",
       "books": 66,
       "chapters": 1189,
-      "verses": 31102,
-      "filled": 31086,
-      "bytes": 4487593,
+      "verses": 31101,
+      "filled": 31085,
+      "bytes": 4487564,
       "files": [
         "genesis",
         "exodus",
@@ -175,9 +175,9 @@
       "versification": "eng",
       "books": 66,
       "chapters": 1189,
-      "verses": 31149,
+      "verses": 30968,
       "filled": 30967,
-      "bytes": 4049064,
+      "bytes": 4048521,
       "files": [
         "genesis",
         "exodus",
@@ -257,9 +257,9 @@
       "versification": "org",
       "books": 66,
       "chapters": 1189,
-      "verses": 31102,
-      "filled": 31100,
-      "bytes": 4697444,
+      "verses": 31101,
+      "filled": 31099,
+      "bytes": 4697421,
       "files": [
         "genesis",
         "exodus",
@@ -330,5 +330,5 @@
       ]
     }
   ],
-  "totalBytes": 17344137
+  "totalBytes": 17187362
 }
