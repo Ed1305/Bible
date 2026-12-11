@@ -1,17 +1,19 @@
 {
-  "generatedAt": "2026-09-17T12:14:43.492Z",
+  "generatedAt": "2026-12-11T12:24:08.938Z",
   "packs": [
     {
       "code": "ESV",
       "label": "English — World English Bible",
       "lang": "en",
       "licence": "Public Domain",
-      "note": "The ESV slot serves the World English Bible, a modern public-domain English translation.",
-      "source": "BibleNLP/ebible/corpus/eng-engwebp.txt",
+      "note": "The ESV slot serves the World English Bible (British edition), a modern public-domain English translation.",
+      "source": "BibleNLP/ebible/corpus/eng-eng_webbe.txt",
+      "versification": "org",
       "books": 66,
       "chapters": 1189,
-      "verses": 31170,
-      "bytes": 4087670,
+      "verses": 31102,
+      "filled": 31090,
+      "bytes": 4110036,
       "files": [
         "genesis",
         "exodus",
@@ -83,15 +85,17 @@
     },
     {
       "code": "LSG",
-      "label": "Français — Louis Segond 1910",
+      "label": "Français — Sainte Bible néo-Crampon",
       "lang": "fr",
-      "licence": "Public Domain",
-      "note": "Louis Segond 1910, public domain.",
-      "source": "BibleNLP/ebible/corpus/fra-fraLSG.txt",
+      "licence": "CC BY-SA 4.0 (CrossWire Bible Society, 2022)",
+      "note": "Sainte Bible néo-Crampon Libre — a modernisation of the Crampon Catholic French translation.",
+      "source": "BibleNLP/ebible/corpus/fra-francl.txt",
+      "versification": "org",
       "books": 66,
       "chapters": 1189,
-      "verses": 31170,
-      "bytes": 4372836,
+      "verses": 31102,
+      "filled": 31086,
+      "bytes": 4487593,
       "files": [
         "genesis",
         "exodus",
@@ -168,10 +172,12 @@
       "licence": "CC BY-SA 4.0 (Door43 World Missions Community, 2019)",
       "note": "Unlocked Literal Bible, Kiswahili. Attribution + share-alike.",
       "source": "BibleNLP/ebible/corpus/swh-swhulb.txt",
+      "versification": "eng",
       "books": 66,
       "chapters": 1189,
-      "verses": 31170,
-      "bytes": 4049126,
+      "verses": 31149,
+      "filled": 30967,
+      "bytes": 4049064,
       "files": [
         "genesis",
         "exodus",
@@ -248,10 +254,12 @@
       "licence": "Biblica — see eBible metadata",
       "note": "Biblica® Salela na bonsomi Mokanda na Bomoi™. Verify redistribution terms before wide release.",
       "source": "BibleNLP/ebible/corpus/lin-lin.txt",
+      "versification": "org",
       "books": 66,
       "chapters": 1189,
-      "verses": 31170,
-      "bytes": 4703114,
+      "verses": 31102,
+      "filled": 31100,
+      "bytes": 4697444,
       "files": [
         "genesis",
         "exodus",
@@ -322,5 +330,5 @@
       ]
     }
   ],
-  "totalBytes": 17212746
+  "totalBytes": 17344137
 }
