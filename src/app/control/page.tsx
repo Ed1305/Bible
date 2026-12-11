@@ -75,6 +75,7 @@ export default function Control() {
   // Fetch the chapter whenever translation/book/chapter changes.
   useEffect(() => {
     let dead = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag paired with the fetch below
     setLoadingChapter(true)
     fetch(`/api/chapter?translation=${translationCode}&book=${bookSlug}&chapter=${chapter}`)
       .then(res => res.json())
@@ -107,6 +108,7 @@ export default function Control() {
       to > from
         ? `${displayName} ${chapter}:${from}-${to}`
         : `${displayName} ${chapter}:${from}`
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-derives the editable preview when the selection changes
     setReference(ref)
     setBody(picked.map(v => v.text).join(' '))
   }, [chapterVerses, startVerse, endVerse, chapter, displayName])

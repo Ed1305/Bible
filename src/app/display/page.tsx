@@ -112,6 +112,7 @@ export default function Display() {
   // Read the layout from the URL on the client (no Suspense needed, works in OBS).
   const [layout, setLayout] = useState<string | null | undefined>(undefined)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads window.location once client-side
     setLayout(new URLSearchParams(window.location.search).get('layout'))
   }, [])
   if (layout === undefined) return null

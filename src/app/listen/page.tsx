@@ -42,6 +42,7 @@ function ListenInner() {
   const primedRef = useRef(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- feature-detects the Web Speech API client-side
     setSupported(typeof window !== "undefined" && "speechSynthesis" in window);
   }, []);
 
@@ -58,6 +59,7 @@ function ListenInner() {
     const qBook = params.get("book");
     const qChapter = params.get("chapter");
     if (qBook) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration from URL / user.lastRead
       setBook(qBook);
       if (qChapter) setChapter(Number(qChapter) || 1);
       primedRef.current = true;
@@ -114,6 +116,7 @@ function ListenInner() {
 
   useEffect(() => {
     let on = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- stop()/loading/error reset paired with the fetch below
     stop();
     setLoading(true);
     setAudioError("");
@@ -169,6 +172,8 @@ function ListenInner() {
     }
   }, []);
 
+  // Recurses via ref to avoid TDZ on the callback identifier.
+  const speakFromRef = useRef<(index: number, token: number) => void>(() => {});
   const speakFrom = useCallback(
     (index: number, token: number) => {
       const list = versesRef.current;
@@ -181,7 +186,7 @@ function ListenInner() {
       }
       const text = (list[index].text || "").trim();
       if (!text) {
-        speakFrom(index + 1, token);
+        speakFromRef.current(index + 1, token);
         return;
       }
       const u = new SpeechSynthesisUtterance(text);
@@ -221,7 +226,7 @@ function ListenInner() {
       };
       u.onend = () => {
         if (token !== tokenRef.current) return;
-        speakFrom(index + 1, token);
+        speakFromRef.current(index + 1, token);
       };
       try {
         window.speechSynthesis.speak(u);
@@ -232,6 +237,9 @@ function ListenInner() {
     },
     [clearKeepAlive, pickVoice, tr.language, tr.ttsLang],
   );
+  useEffect(() => {
+    speakFromRef.current = speakFrom;
+  }, [speakFrom]);
 
   const play = useCallback(
     (from?: number) => {
