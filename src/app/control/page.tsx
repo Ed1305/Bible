@@ -24,6 +24,21 @@ type LiveVerse = {
 type ChapterVerse = { verse: number; heading: string | null; text: string }
 
 const POLL_MS = 2000
+const KEY_STORAGE = 'lumina:overlay-key'
+
+/** POST to the live-verse endpoint with the overlay password. */
+async function postLiveVerse(key: string, payload: Omit<LiveVerse, 'id' | 'updated_at'>) {
+  const res = await fetch('/api/live-verse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-live-verse-key': key },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(typeof data.error === 'string' ? data.error : 'Save failed')
+  }
+  return data as LiveVerse
+}
 
 export default function Control() {
   const [translationCode, setTranslationCode] = useState('ESV')
@@ -40,6 +55,29 @@ export default function Control() {
   const [live, setLive] = useState<LiveVerse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [overlayKey, setOverlayKey] = useState('')
+
+  // Remember the overlay password on this device so it's typed once.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(KEY_STORAGE)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
+      if (saved) setOverlayKey(saved)
+    } catch {
+      // storage blocked — the operator just types it each time
+    }
+  }, [])
+
+  const updateOverlayKey = (value: string) => {
+    setOverlayKey(value)
+    if (error) setError('')
+    try {
+      if (value) localStorage.setItem(KEY_STORAGE, value)
+      else localStorage.removeItem(KEY_STORAGE)
+    } catch {
+      // ignore
+    }
+  }
 
   const book = useMemo(() => BOOKS.find(b => b.slug === bookSlug), [bookSlug])
   const lang = useMemo(() => getTranslation(translationCode).lang, [translationCode])
@@ -121,19 +159,14 @@ export default function Control() {
     setError('')
     setBusy(true)
     try {
-      const res = await fetch('/api/live-verse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      setLive(
+        await postLiveVerse(overlayKey, {
           reference: reference.trim(),
           body: body.trim(),
           translation: translationCode,
           visible,
         }),
-      })
-      if (!res.ok) throw new Error('Save failed')
-      const data = await res.json()
-      setLive(data as LiveVerse)
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     }
@@ -143,19 +176,16 @@ export default function Control() {
   const hide = async () => {
     setBusy(true)
     try {
-      const res = await fetch('/api/live-verse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      setLive(
+        await postLiveVerse(overlayKey, {
           reference: live?.reference ?? '',
           body: live?.body ?? '',
           translation: live?.translation ?? translationCode,
           visible: false,
         }),
-      })
-      if (res.ok) setLive((await res.json()) as LiveVerse)
-    } catch {
-      setError('Clear failed')
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Clear failed')
     }
     setBusy(false)
   }
@@ -196,6 +226,17 @@ export default function Control() {
           'Nothing on screen'
         )}
       </div>
+
+      <label style={label} htmlFor="overlay-key">Overlay password</label>
+      <input
+        id="overlay-key"
+        type="password"
+        autoComplete="current-password"
+        value={overlayKey}
+        onChange={e => updateOverlayKey(e.target.value)}
+        placeholder="Needed to show or clear verses"
+        style={input}
+      />
 
       {/* --- Pickers --- */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

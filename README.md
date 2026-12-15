@@ -77,6 +77,9 @@ so `npm run dev` / `npm run build && npm start` work out of the box.
 2. **(Optional)** Add a Postgres database (Vercel Marketplace → Neon/Supabase) and set the
    `DATABASE_URL` env var. Skip this step and the app still runs entirely on bundled packs.
 3. Deploy. Your site gets HTTPS automatically — required for PWA installs.
+4. **Scripture overlay password:** set `LIVE_VERSE_KEY` (Production and Preview) to a password
+   of your choice, then redeploy. `/control` asks for it in the *Overlay password* box before it
+   can show or clear a verse. Until it is set, nobody can change what `/display` shows.
 
 ## Installing the app
 
