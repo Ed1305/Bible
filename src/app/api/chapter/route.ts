@@ -53,7 +53,16 @@ export async function GET(request: Request) {
     return Response.json({ error: "Invalid parameters" }, { status: 400 });
   }
 
-  // 1. Database first (curated/seeded content, then anything cached upstream).
+  // 1. Bundled offline pack (ships with the repo, needs no network). The packs
+  //    are the source of truth: they come first so rows the database cached
+  //    from older pack versions (before a text or versification fix) can never
+  //    override the current bundled text.
+  const fromPack = getPackChapter(translation, book, chapter);
+  if (fromPack) {
+    return chapterResponse(translation, book, chapter, fromPack);
+  }
+
+  // 2. Database (curated/seeded content, then anything cached from upstream).
   try {
     const rows = await db
       .select()
@@ -74,13 +83,6 @@ export async function GET(request: Request) {
     // database unavailable — continue to the other sources
   }
 
-  // 2. Bundled offline pack (ships with the repo, needs no network).
-  const fromPack = getPackChapter(translation, book, chapter);
-  if (fromPack) {
-    await insertVerses(translation, book, chapter, fromPack);
-    return chapterResponse(translation, book, chapter, fromPack);
-  }
-
   // 3. On-demand fetch from upstream Bible sources, cached to the database.
   const remote = await fetchRemoteChapter(translation, book, chapter);
   if (remote.length > 0) {
@@ -90,6 +92,14 @@ export async function GET(request: Request) {
 
   // 4. Fall back to English if the requested translation is unavailable.
   if (translation !== "ESV") {
+    const packEsv = getPackChapter("ESV", book, chapter);
+    if (packEsv) {
+      return chapterResponse("ESV", book, chapter, packEsv, {
+        requestedTranslation: translation,
+        fallback: true,
+      });
+    }
+
     try {
       const fallbackRows = await db
         .select()
@@ -111,15 +121,6 @@ export async function GET(request: Request) {
       }
     } catch {
       // fall through
-    }
-
-    const packEsv = getPackChapter("ESV", book, chapter);
-    if (packEsv) {
-      await insertVerses("ESV", book, chapter, packEsv);
-      return chapterResponse("ESV", book, chapter, packEsv, {
-        requestedTranslation: translation,
-        fallback: true,
-      });
     }
 
     const remoteEsv = await fetchRemoteChapter("ESV", book, chapter);

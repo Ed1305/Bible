@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { verses } from "@/db/schema";
 import { and, eq, ilike } from "drizzle-orm";
-import { searchPacks } from "@/lib/bible/packs.server";
+import { hasPack, searchPacks } from "@/lib/bible/packs.server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,15 @@ export async function GET(request: Request) {
     return Response.json({ results: [], query: q });
   }
 
-  // 1. Database (indexed, fastest when available).
+  // 1. Bundled offline pack. It holds the whole translation and is the source
+  //    of truth, whereas the database only holds chapters cached so far (and
+  //    possibly older wording), so the pack wins whenever one exists.
+  if (hasPack(translation)) {
+    const results = searchPacks(translation, q, 60);
+    return Response.json({ query: q, translation, results });
+  }
+
+  // 2. Database, for translations that have no bundled pack.
   try {
     const rows = await db
       .select()
@@ -38,10 +46,8 @@ export async function GET(request: Request) {
       })),
     });
   } catch {
-    // database unavailable — fall through to the bundled packs
+    // database unavailable — nothing else to search
   }
 
-  // 2. Bundled offline packs (full scan, accent-insensitive).
-  const results = searchPacks(translation, q, 60);
-  return Response.json({ query: q, translation, results });
+  return Response.json({ query: q, translation, results: [] });
 }

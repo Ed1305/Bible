@@ -5,7 +5,11 @@ import { getPackAvailability } from "@/lib/bible/packs.server";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  // 1. Database — everything actually seeded.
+  // 1. Bundled offline packs: full translations, and the source of truth.
+  const map = getPackAvailability();
+
+  // 2. Database — only adds translations that have no bundled pack, so a
+  //    partial chapter cache can never hide chapters the packs already have.
   try {
     const rows = await db
       .select({
@@ -17,19 +21,18 @@ export async function GET() {
       .groupBy(verses.translation, verses.bookSlug, verses.chapter)
       .orderBy(verses.translation, verses.bookSlug, verses.chapter);
 
-    // Shape: { [translation]: { [book]: [chapters...] } }
-    const map: Record<string, Record<string, number[]>> = {};
+    const fromDb: Record<string, Record<string, number[]>> = {};
     for (const r of rows) {
-      map[r.translation] ??= {};
-      map[r.translation][r.book] ??= [];
-      map[r.translation][r.book].push(r.chapter);
+      if (map[r.translation]) continue;
+      fromDb[r.translation] ??= {};
+      fromDb[r.translation][r.book] ??= [];
+      fromDb[r.translation][r.book].push(r.chapter);
     }
-
-    return Response.json({ available: map });
+    Object.assign(map, fromDb);
   } catch {
-    // database unavailable — fall through to the bundled packs
+    // database unavailable — the bundled packs are enough
   }
 
-  // 2. Bundled offline packs.
-  return Response.json({ available: getPackAvailability() });
+  // Shape: { [translation]: { [book]: [chapters...] } }
+  return Response.json({ available: map });
 }
