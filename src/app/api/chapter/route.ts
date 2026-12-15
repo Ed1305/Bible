@@ -3,6 +3,11 @@ import { verses } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { fetchRemoteChapter } from "@/lib/bible/remote";
 import { getPackChapter } from "@/lib/bible/packs.server";
+import {
+  LicensedTextError,
+  fetchLicensedChapter,
+  isLicensedTranslation,
+} from "@/lib/bible/apibible.server";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +56,31 @@ export async function GET(request: Request) {
 
   if (!book || Number.isNaN(chapter)) {
     return Response.json({ error: "Invalid parameters" }, { status: 400 });
+  }
+
+  // 0. Licensed translations (NIV) come live from API.Bible: never from the
+  //    packs or the database, and never cached by browsers for long.
+  if (isLicensedTranslation(translation)) {
+    try {
+      const licensed = await fetchLicensedChapter(translation, book, chapter);
+      return Response.json(
+        {
+          translation,
+          book,
+          chapter,
+          verses: licensed.verses,
+          copyright: licensed.copyright,
+          fumsToken: licensed.fumsToken,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (err) {
+      const e = err instanceof LicensedTextError ? err : new LicensedTextError("Unavailable", 502);
+      return Response.json(
+        { translation, book, chapter, verses: [], error: e.message },
+        { status: e.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
   }
 
   // 1. Bundled offline pack (ships with the repo, needs no network). The packs

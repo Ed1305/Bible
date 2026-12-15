@@ -1,6 +1,8 @@
 import { db } from "@/db";
 import { verses } from "@/db/schema";
 import { getPackAvailability } from "@/lib/bible/packs.server";
+import { licensedTranslationConfigured } from "@/lib/bible/apibible.server";
+import { BOOKS } from "@/lib/bible/books";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,13 @@ export async function GET() {
     Object.assign(map, fromDb);
   } catch {
     // database unavailable — the bundled packs are enough
+  }
+
+  // 3. Licensed translations served live from API.Bible, once the key is set.
+  if (licensedTranslationConfigured("NIV")) {
+    map.NIV = Object.fromEntries(
+      BOOKS.map((b) => [b.slug, Array.from({ length: b.chapters }, (_, i) => i + 1)]),
+    );
   }
 
   // Shape: { [translation]: { [book]: [chapters...] } }

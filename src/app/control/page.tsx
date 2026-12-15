@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BOOKS } from '@/lib/bible/books'
 import { TRANSLATIONS, getTranslation } from '@/lib/bible/translations'
+import { trackFumsView } from '@/lib/fums'
 
 type LiveVerse = {
   id: number
@@ -46,6 +47,9 @@ export default function Control() {
   const [chapter, setChapter] = useState(3)
   const [chapterVerses, setChapterVerses] = useState<ChapterVerse[]>([])
   const [loadingChapter, setLoadingChapter] = useState(false)
+  // Licensed text (NIV): copyright to show with it, or why it didn't load.
+  const [chapterCopyright, setChapterCopyright] = useState('')
+  const [chapterError, setChapterError] = useState('')
   const [startVerse, setStartVerse] = useState(16)
   const [endVerse, setEndVerse] = useState<number | ''>('')
 
@@ -121,10 +125,17 @@ export default function Control() {
         if (dead) return
         const vs: ChapterVerse[] = data.verses ?? []
         setChapterVerses(vs)
+        setChapterCopyright(typeof data.copyright === 'string' ? data.copyright : '')
+        setChapterError(vs.length === 0 && typeof data.error === 'string' ? data.error : '')
+        // API.Bible fair use: report each display of licensed text (NIV).
+        if (vs.length > 0) trackFumsView(data.fumsToken)
         setStartVerse(v => (vs.some(x => x.verse === v) ? v : (vs[0]?.verse ?? 1)))
       })
       .catch(() => {
-        if (!dead) setChapterVerses([])
+        if (!dead) {
+          setChapterVerses([])
+          setChapterCopyright('')
+        }
       })
       .finally(() => {
         if (!dead) setLoadingChapter(false)
@@ -337,6 +348,9 @@ export default function Control() {
       {loadingChapter && (
         <p style={{ fontSize: 13, color: '#888', marginTop: 8 }}>Loading chapter…</p>
       )}
+      {!loadingChapter && chapterError && (
+        <p style={{ fontSize: 13, color: '#b3261e', marginTop: 8 }}>{chapterError}</p>
+      )}
 
       {/* --- Preview / manual tweak --- */}
       <label style={{ ...label, marginTop: 24 }}>Reference</label>
@@ -352,6 +366,11 @@ export default function Control() {
         rows={5}
         style={{ ...input, resize: 'vertical', lineHeight: 1.5 }}
       />
+      {chapterCopyright && (
+        <p style={{ fontSize: 12, color: '#777', marginTop: -4, marginBottom: 12, lineHeight: 1.5 }}>
+          {chapterCopyright}
+        </p>
+      )}
 
       {error && (
         <div style={{ color: '#b3261e', fontSize: 14, marginTop: -8, marginBottom: 12 }}>
