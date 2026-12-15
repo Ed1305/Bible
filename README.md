@@ -33,6 +33,7 @@ macOS and Linux** from a single web address.
 | `LSG` | Sainte Bible néo-Crampon (`fra-francl`) | 31,086 / 31,102 (99.95%) | CC BY-SA 4.0 (CrossWire, 2022) |
 | `SW` | Biblia Takatifu — Unlocked Literal Bible (`swh-swhulb`) | 30,967 / 30,968 (99.997%) | CC BY-SA 4.0 (Door43) |
 | `LIN` | Salela na bonsomi / Mokanda na Bomoi (`lin-lin`) | 31,099 / 31,101 (99.99%) | Biblica® — verify redistribution terms before wide release |
+| `NIV` | New International Version, live from API.Bible (needs `API_BIBLE_KEY`) | Online only | © Biblica — shown with every passage; your API.Bible plan sets commercial use |
 | `LUA` (Tshiluba) | No open-licensed corpus exists — falls back to English | — | UI names are translated |
 
 > The data generator (`scripts/fetch-offline-bible.mjs`) pulls from
@@ -77,6 +78,14 @@ so `npm run dev` / `npm run build && npm start` work out of the box.
 2. **(Optional)** Add a Postgres database (Vercel Marketplace → Neon/Supabase) and set the
    `DATABASE_URL` env var. Skip this step and the app still runs entirely on bundled packs.
 3. Deploy. Your site gets HTTPS automatically — required for PWA installs.
+4. **Scripture overlay password:** set `LIVE_VERSE_KEY` (Production and Preview) to a password
+   of your choice, then redeploy. `/control` asks for it in the *Overlay password* box before it
+   can show or clear a verse. Until it is set, nobody can change what `/display` shows.
+5. **NIV (optional):** set `API_BIBLE_KEY` to your [API.Bible](https://api.bible) key and
+   redeploy. NIV is then read live from API.Bible: it is online-only (no offline download),
+   its copyright notice is shown with every passage, each display is reported to API.Bible's
+   fair-use tracker (FUMS), and text is cached for at most 14 days, as API.Bible requires.
+   If your key lists NIV under another Bible id, also set `API_BIBLE_NIV_ID`.
 
 ## Installing the app
 

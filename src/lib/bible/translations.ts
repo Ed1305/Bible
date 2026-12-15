@@ -7,6 +7,11 @@ export interface TranslationMeta {
   language: string; // display language name
   lang: LangCode; // language code used for book names + TTS
   ttsLang: string; // BCP-47 lang for speech synthesis
+  /**
+   * Licensed text served live from API.Bible: it can't be bundled or
+   * downloaded for offline use, and every display must show its copyright.
+   */
+  onlineOnly?: boolean;
 }
 
 export const TRANSLATIONS: TranslationMeta[] = [
@@ -17,6 +22,15 @@ export const TRANSLATIONS: TranslationMeta[] = [
     language: "English",
     lang: "en",
     ttsLang: "en-US",
+  },
+  {
+    code: "NIV",
+    abbr: "NIV",
+    name: "New International Version",
+    language: "English",
+    lang: "en",
+    ttsLang: "en-US",
+    onlineOnly: true,
   },
   {
     code: "LSG",

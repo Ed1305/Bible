@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BOOKS } from '@/lib/bible/books'
 import { TRANSLATIONS, getTranslation } from '@/lib/bible/translations'
+import { trackFumsView } from '@/lib/fums'
 
 type LiveVerse = {
   id: number
@@ -24,6 +25,21 @@ type LiveVerse = {
 type ChapterVerse = { verse: number; heading: string | null; text: string }
 
 const POLL_MS = 2000
+const KEY_STORAGE = 'lumina:overlay-key'
+
+/** POST to the live-verse endpoint with the overlay password. */
+async function postLiveVerse(key: string, payload: Omit<LiveVerse, 'id' | 'updated_at'>) {
+  const res = await fetch('/api/live-verse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-live-verse-key': key },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(typeof data.error === 'string' ? data.error : 'Save failed')
+  }
+  return data as LiveVerse
+}
 
 export default function Control() {
   const [translationCode, setTranslationCode] = useState('ESV')
@@ -31,6 +47,9 @@ export default function Control() {
   const [chapter, setChapter] = useState(3)
   const [chapterVerses, setChapterVerses] = useState<ChapterVerse[]>([])
   const [loadingChapter, setLoadingChapter] = useState(false)
+  // Licensed text (NIV): copyright to show with it, or why it didn't load.
+  const [chapterCopyright, setChapterCopyright] = useState('')
+  const [chapterError, setChapterError] = useState('')
   const [startVerse, setStartVerse] = useState(16)
   const [endVerse, setEndVerse] = useState<number | ''>('')
 
@@ -40,6 +59,29 @@ export default function Control() {
   const [live, setLive] = useState<LiveVerse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [overlayKey, setOverlayKey] = useState('')
+
+  // Remember the overlay password on this device so it's typed once.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(KEY_STORAGE)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
+      if (saved) setOverlayKey(saved)
+    } catch {
+      // storage blocked — the operator just types it each time
+    }
+  }, [])
+
+  const updateOverlayKey = (value: string) => {
+    setOverlayKey(value)
+    if (error) setError('')
+    try {
+      if (value) localStorage.setItem(KEY_STORAGE, value)
+      else localStorage.removeItem(KEY_STORAGE)
+    } catch {
+      // ignore
+    }
+  }
 
   const book = useMemo(() => BOOKS.find(b => b.slug === bookSlug), [bookSlug])
   const lang = useMemo(() => getTranslation(translationCode).lang, [translationCode])
@@ -83,10 +125,17 @@ export default function Control() {
         if (dead) return
         const vs: ChapterVerse[] = data.verses ?? []
         setChapterVerses(vs)
+        setChapterCopyright(typeof data.copyright === 'string' ? data.copyright : '')
+        setChapterError(vs.length === 0 && typeof data.error === 'string' ? data.error : '')
+        // API.Bible fair use: report each display of licensed text (NIV).
+        if (vs.length > 0) trackFumsView(data.fumsToken)
         setStartVerse(v => (vs.some(x => x.verse === v) ? v : (vs[0]?.verse ?? 1)))
       })
       .catch(() => {
-        if (!dead) setChapterVerses([])
+        if (!dead) {
+          setChapterVerses([])
+          setChapterCopyright('')
+        }
       })
       .finally(() => {
         if (!dead) setLoadingChapter(false)
@@ -121,19 +170,14 @@ export default function Control() {
     setError('')
     setBusy(true)
     try {
-      const res = await fetch('/api/live-verse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      setLive(
+        await postLiveVerse(overlayKey, {
           reference: reference.trim(),
           body: body.trim(),
           translation: translationCode,
           visible,
         }),
-      })
-      if (!res.ok) throw new Error('Save failed')
-      const data = await res.json()
-      setLive(data as LiveVerse)
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     }
@@ -143,19 +187,16 @@ export default function Control() {
   const hide = async () => {
     setBusy(true)
     try {
-      const res = await fetch('/api/live-verse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      setLive(
+        await postLiveVerse(overlayKey, {
           reference: live?.reference ?? '',
           body: live?.body ?? '',
           translation: live?.translation ?? translationCode,
           visible: false,
         }),
-      })
-      if (res.ok) setLive((await res.json()) as LiveVerse)
-    } catch {
-      setError('Clear failed')
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Clear failed')
     }
     setBusy(false)
   }
@@ -196,6 +237,17 @@ export default function Control() {
           'Nothing on screen'
         )}
       </div>
+
+      <label style={label} htmlFor="overlay-key">Overlay password</label>
+      <input
+        id="overlay-key"
+        type="password"
+        autoComplete="current-password"
+        value={overlayKey}
+        onChange={e => updateOverlayKey(e.target.value)}
+        placeholder="Needed to show or clear verses"
+        style={input}
+      />
 
       {/* --- Pickers --- */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -296,6 +348,9 @@ export default function Control() {
       {loadingChapter && (
         <p style={{ fontSize: 13, color: '#888', marginTop: 8 }}>Loading chapter…</p>
       )}
+      {!loadingChapter && chapterError && (
+        <p style={{ fontSize: 13, color: '#b3261e', marginTop: 8 }}>{chapterError}</p>
+      )}
 
       {/* --- Preview / manual tweak --- */}
       <label style={{ ...label, marginTop: 24 }}>Reference</label>
@@ -311,6 +366,11 @@ export default function Control() {
         rows={5}
         style={{ ...input, resize: 'vertical', lineHeight: 1.5 }}
       />
+      {chapterCopyright && (
+        <p style={{ fontSize: 12, color: '#777', marginTop: -4, marginBottom: 12, lineHeight: 1.5 }}>
+          {chapterCopyright}
+        </p>
+      )}
 
       {error && (
         <div style={{ color: '#b3261e', fontSize: 14, marginTop: -8, marginBottom: 12 }}>

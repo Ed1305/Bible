@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { BOOKS_BY_SLUG, bookName } from "@/lib/bible/books";
 import { getTranslation } from "@/lib/bible/translations";
 import { ReadLink } from "@/components/ReadLink";
+import { trackFumsView } from "@/lib/fums";
 import { Segmented } from "@/components/ui";
 import { BackIcon, BookmarkIcon, TrashIcon, PenIcon } from "@/components/icons";
 
@@ -33,6 +34,8 @@ export default function BookmarksPage() {
   const [order, setOrder] = useState<Order>("recent");
   // Verse text by bookmark key; undefined = still loading, "" = unavailable.
   const [texts, setTexts] = useState<Record<string, string>>({});
+  // Copyright notices for licensed translations shown here (NIV).
+  const [notices, setNotices] = useState<Record<string, string>>({});
 
   const saved = useMemo(
     () => user.bookmarks.map(parseKey).filter((b): b is Saved => b !== null),
@@ -62,6 +65,11 @@ export default function BookmarksPage() {
       const { translation, book, chapter } = group[0];
       fetchChapter(translation, book, chapter).then((data) => {
         if (!active) return;
+        if (data.copyright) {
+          const notice = data.copyright;
+          setNotices((prev) => ({ ...prev, [data.translation]: notice }));
+        }
+        if (data.verses.length > 0) trackFumsView(data.fumsToken);
         setTexts((prev) => {
           const next = { ...prev };
           for (const b of group) {
@@ -183,6 +191,11 @@ export default function BookmarksPage() {
           })}
         </ul>
       )}
+      {Object.values(notices).map((notice) => (
+        <p key={notice} className="mt-6 text-[12px] leading-relaxed text-muted">
+          {notice}
+        </p>
+      ))}
     </div>
   );
 }

@@ -3,6 +3,11 @@ import { verses } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { fetchRemoteChapter } from "@/lib/bible/remote";
 import { getPackChapter } from "@/lib/bible/packs.server";
+import {
+  LicensedTextError,
+  fetchLicensedChapter,
+  isLicensedTranslation,
+} from "@/lib/bible/apibible.server";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +58,41 @@ export async function GET(request: Request) {
     return Response.json({ error: "Invalid parameters" }, { status: 400 });
   }
 
-  // 1. Database first (curated/seeded content, then anything cached upstream).
+  // 0. Licensed translations (NIV) come live from API.Bible: never from the
+  //    packs or the database, and never cached by browsers for long.
+  if (isLicensedTranslation(translation)) {
+    try {
+      const licensed = await fetchLicensedChapter(translation, book, chapter);
+      return Response.json(
+        {
+          translation,
+          book,
+          chapter,
+          verses: licensed.verses,
+          copyright: licensed.copyright,
+          fumsToken: licensed.fumsToken,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (err) {
+      const e = err instanceof LicensedTextError ? err : new LicensedTextError("Unavailable", 502);
+      return Response.json(
+        { translation, book, chapter, verses: [], error: e.message },
+        { status: e.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  // 1. Bundled offline pack (ships with the repo, needs no network). The packs
+  //    are the source of truth: they come first so rows the database cached
+  //    from older pack versions (before a text or versification fix) can never
+  //    override the current bundled text.
+  const fromPack = getPackChapter(translation, book, chapter);
+  if (fromPack) {
+    return chapterResponse(translation, book, chapter, fromPack);
+  }
+
+  // 2. Database (curated/seeded content, then anything cached from upstream).
   try {
     const rows = await db
       .select()
@@ -74,13 +113,6 @@ export async function GET(request: Request) {
     // database unavailable — continue to the other sources
   }
 
-  // 2. Bundled offline pack (ships with the repo, needs no network).
-  const fromPack = getPackChapter(translation, book, chapter);
-  if (fromPack) {
-    await insertVerses(translation, book, chapter, fromPack);
-    return chapterResponse(translation, book, chapter, fromPack);
-  }
-
   // 3. On-demand fetch from upstream Bible sources, cached to the database.
   const remote = await fetchRemoteChapter(translation, book, chapter);
   if (remote.length > 0) {
@@ -90,6 +122,14 @@ export async function GET(request: Request) {
 
   // 4. Fall back to English if the requested translation is unavailable.
   if (translation !== "ESV") {
+    const packEsv = getPackChapter("ESV", book, chapter);
+    if (packEsv) {
+      return chapterResponse("ESV", book, chapter, packEsv, {
+        requestedTranslation: translation,
+        fallback: true,
+      });
+    }
+
     try {
       const fallbackRows = await db
         .select()
@@ -111,15 +151,6 @@ export async function GET(request: Request) {
       }
     } catch {
       // fall through
-    }
-
-    const packEsv = getPackChapter("ESV", book, chapter);
-    if (packEsv) {
-      await insertVerses("ESV", book, chapter, packEsv);
-      return chapterResponse("ESV", book, chapter, packEsv, {
-        requestedTranslation: translation,
-        fallback: true,
-      });
     }
 
     const remoteEsv = await fetchRemoteChapter("ESV", book, chapter);

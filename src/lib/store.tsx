@@ -27,6 +27,12 @@ export interface ChapterData {
   book: string;
   chapter: number;
   verses: VerseData[];
+  /** Copyright notice that must be shown with licensed text (NIV). */
+  copyright?: string;
+  /** API.Bible fair-use token to report when licensed text is shown. */
+  fumsToken?: string | null;
+  /** Why a licensed translation couldn't be loaded. */
+  error?: string;
 }
 
 export interface Prayer {
@@ -366,6 +372,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const fetchChapter = useCallback(
     async (translation: string, book: string, chapter: number): Promise<ChapterData> => {
+      // Licensed translations (NIV) are online-only: no device copies, no
+      // falling back to another translation's offline text.
+      if (getTranslation(translation).onlineOnly) {
+        try {
+          const res = await fetch(
+            `/api/chapter?translation=${translation}&book=${book}&chapter=${chapter}`,
+            { cache: "no-store" },
+          );
+          const data = (await res.json()) as ChapterData;
+          return { ...data, translation, book, chapter, verses: data.verses ?? [] };
+        } catch {
+          return {
+            translation,
+            book,
+            chapter,
+            verses: [],
+            error: "You need to be online to read this translation.",
+          };
+        }
+      }
+
       const cached = getCachedChapter(translation, book, chapter);
 
       // 1. Offline-first: IndexedDB, Cache Storage, then bundled /bible JSON.
