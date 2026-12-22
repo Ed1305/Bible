@@ -3,6 +3,7 @@ import { verses } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { fetchRemoteChapter } from "@/lib/bible/remote";
 import { getPackChapter } from "@/lib/bible/packs.server";
+import { parseChapterQuery } from "@/lib/security/validate";
 import {
   LicensedTextError,
   fetchLicensedChapter,
@@ -50,13 +51,12 @@ async function insertVerses(
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const translation = searchParams.get("translation") ?? "ESV";
-  const book = searchParams.get("book") ?? "";
-  const chapter = Number(searchParams.get("chapter") ?? "1");
-
-  if (!book || Number.isNaN(chapter)) {
+  // Only known translations, books and chapter numbers get past here.
+  const query = parseChapterQuery(searchParams);
+  if (!query) {
     return Response.json({ error: "Invalid parameters" }, { status: 400 });
   }
+  const { translation, book, chapter } = query;
 
   // 0. Licensed translations (NIV) come live from API.Bible: never from the
   //    packs or the database, and never cached by browsers for long.

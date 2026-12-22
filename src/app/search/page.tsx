@@ -142,6 +142,7 @@ export default function SearchPage() {
         </Link>
         <div className="flex flex-1 items-center border border-ink/40 bg-surface px-3 py-2 focus-within:border-ink">
           <input
+            maxLength={100}
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
