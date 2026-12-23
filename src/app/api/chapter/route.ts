@@ -12,7 +12,12 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const IMMUTABLE = { headers: { "Cache-Control": "public, max-age=31536000, immutable" } };
+// A chapter's text can change when the packs are regenerated or a database
+// row is fixed, so browsers re-check daily instead of keeping it for a year.
+const CACHE_TEXT = "public, max-age=86400, stale-while-revalidate=604800";
+// A fallback (English shown because the translation has no text for this
+// chapter yet) must not stick: the real text should show as soon as it exists.
+const CACHE_FALLBACK = "public, max-age=300";
 
 function chapterResponse(
   translation: string,
@@ -21,7 +26,29 @@ function chapterResponse(
   verseRows: { verse: number; heading: string | null; text: string }[],
   extra?: Record<string, unknown>,
 ) {
-  return Response.json({ translation, book, chapter, verses: verseRows, ...extra }, IMMUTABLE);
+  const cacheControl = extra?.fallback ? CACHE_FALLBACK : CACHE_TEXT;
+  return Response.json(
+    { translation, book, chapter, verses: verseRows, ...extra },
+    { headers: { "Cache-Control": cacheControl } },
+  );
+}
+
+/**
+ * How many verses a complete chapter should have, taken from the bundled
+ * English pack (same versification). Used to ignore partial chapters in the
+ * database, such as the sample verses `npm run seed` adds (John 3 has only
+ * verses 16-17 there for some translations), which would otherwise be shown
+ * as if they were the whole chapter.
+ */
+function expectedVerseCount(book: string, chapter: number): number | null {
+  const reference = getPackChapter("ESV", book, chapter);
+  return reference ? reference.length : null;
+}
+
+function isCompleteChapter(rowCount: number, book: string, chapter: number): boolean {
+  const expected = expectedVerseCount(book, chapter);
+  // Allow a couple of verses' difference for verses some translations omit.
+  return expected === null || rowCount >= expected - 2;
 }
 
 async function insertVerses(
@@ -30,20 +57,22 @@ async function insertVerses(
   chapter: number,
   rows: { verse: number; heading: string | null; text: string }[],
 ) {
+  if (rows.length === 0) return;
   try {
-    for (const v of rows) {
-      await db
-        .insert(verses)
-        .values({
+    // One insert for the whole chapter instead of one round trip per verse.
+    await db
+      .insert(verses)
+      .values(
+        rows.map((v) => ({
           translation,
           bookSlug: book,
           chapter,
           verse: v.verse,
           heading: v.heading,
           text: v.text,
-        })
-        .onConflictDoNothing();
-    }
+        })),
+      )
+      .onConflictDoNothing();
   } catch {
     // non-blocking — the bundled offline packs still serve the content
   }
@@ -106,7 +135,7 @@ export async function GET(request: Request) {
       )
       .orderBy(asc(verses.verse));
 
-    if (rows.length > 0) {
+    if (rows.length > 0 && isCompleteChapter(rows.length, book, chapter)) {
       return chapterResponse(translation, book, chapter, rows);
     }
   } catch {
@@ -143,7 +172,7 @@ export async function GET(request: Request) {
         )
         .orderBy(asc(verses.verse));
 
-      if (fallbackRows.length > 0) {
+      if (fallbackRows.length > 0 && isCompleteChapter(fallbackRows.length, book, chapter)) {
         return chapterResponse("ESV", book, chapter, fallbackRows, {
           requestedTranslation: translation,
           fallback: true,
@@ -163,5 +192,8 @@ export async function GET(request: Request) {
     }
   }
 
-  return Response.json({ translation, book, chapter, verses: [] });
+  return Response.json(
+    { translation, book, chapter, verses: [] },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

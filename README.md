@@ -43,9 +43,13 @@ macOS and Linux** from a single web address.
 > `metadata/eng.vrs` mapping per translation. The ~16 remaining empty verses are
 > legitimate critical-text omissions (Matthew 17:21, Luke 17:36, Acts 8:37, Acts
 > 15:34, Romans 16:24, 1 John 5:7–8 Comma, etc. — verses the modern critical
-> text considers later additions). The `ESV` slot serves the World English
-> Bible since the actual ESV is copyrighted by Crossway; relabel the slot or
-> add a licensed ESV feed if you obtain permission.
+> text considers later additions).
+>
+> The slot ids `ESV` and `LSG` are historical and kept only so saved bookmarks
+> and links keep working. People always see the real names: **BSB** (Berean
+> Standard Bible) and **NCL** (Sainte Bible néo-Crampon). The real ESV is
+> copyrighted by Crossway and Louis Segond 1910 is a different text, so don't
+> show those names for these slots.
 
 ## Quick start
 
