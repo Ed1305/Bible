@@ -9,7 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { DEFAULT_TRANSLATION, getTranslation } from "./bible/translations";
+import {
+  DEFAULT_TRANSLATION,
+  NIV_ENABLED,
+  OFFLINE_ENGLISH,
+  getTranslation,
+} from "./bible/translations";
 import { BOOKS_BY_SLUG, type LangCode, type Testament } from "./bible/books";
 import { ui, type UiStrings } from "./bible/i18n";
 import { getOfflineChapterAny } from "./offline";
@@ -54,6 +59,8 @@ interface Settings {
   textScale: number;
   theme: ThemeMode;
   lastTestament: Testament;
+  /** Set once people have been moved from the BSB to NIV. */
+  nivSwitched?: boolean;
 }
 
 interface UserData {
@@ -161,6 +168,14 @@ function saveLocal(key: string, value: string): boolean {
   }
 }
 
+/** Re-key bookmarks, highlights and notes saved in one translation to another. */
+function moveEnglishMarks(u: Partial<UserData>, from: string, to: string): void {
+  const re = (k: string) => (k.startsWith(`${from}:`) ? `${to}:${k.slice(from.length + 1)}` : k);
+  if (Array.isArray(u.bookmarks)) u.bookmarks = Array.from(new Set(u.bookmarks.map(re)));
+  if (u.highlights) u.highlights = Object.fromEntries(Object.entries(u.highlights).map(([k, v]) => [re(k), v]));
+  if (u.notes) u.notes = Object.fromEntries(Object.entries(u.notes).map(([k, v]) => [re(k), v]));
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
@@ -181,17 +196,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const rawU = localStorage.getItem(USER_KEY);
       const parsedS = rawS ? JSON.parse(rawS) : {};
       const parsedU = rawU ? JSON.parse(rawU) : {};
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates user state from localStorage on mount
-      if (rawU) setUser((p) => ({ ...p, ...parsedU }));
       const theme: ThemeMode = parsedS.theme === "dark" ? "dark" : "light";
       let lastTestament: Testament =
         parsedS.lastTestament === "NT" ? "NT" : "OT";
       if (parsedS.lastTestament !== "OT" && parsedS.lastTestament !== "NT") {
         lastTestament = BOOKS_BY_SLUG[parsedU.lastRead?.book]?.testament ?? "OT";
       }
+      // NIV replaces the BSB as the main English Bible once it's set up: move
+      // people who were on the BSB over, once (they can switch back).
+      let translation: string =
+        typeof parsedS.translation === "string" ? parsedS.translation : DEFAULT_TRANSLATION;
+      let nivSwitched = parsedS.nivSwitched === true;
+      let switchingToNiv = false;
+      if (NIV_ENABLED && !nivSwitched) {
+        if (translation === OFFLINE_ENGLISH) {
+          translation = "NIV";
+          switchingToNiv = true;
+        }
+        nivSwitched = true;
+      }
+      if (!NIV_ENABLED && translation === "NIV") translation = OFFLINE_ENGLISH;
+      // Carry BSB bookmarks, highlights and notes over to NIV with the switch,
+      // so they still show up while reading (same verse numbers).
+      if (switchingToNiv && rawU) moveEnglishMarks(parsedU, OFFLINE_ENGLISH, "NIV");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates user state from localStorage on mount
+      if (rawU) setUser((p) => ({ ...p, ...parsedU }));
       setSettings((p) => ({
         ...p,
         ...parsedS,
+        translation,
+        nivSwitched,
         theme,
         lastTestament,
         textScale: typeof parsedS.textScale === "number" ? parsedS.textScale : p.textScale,
@@ -404,22 +438,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Licensed translations (NIV) are online-only: no device copies, no
       // falling back to another translation's offline text.
       if (getTranslation(translation).onlineOnly) {
+        let reason = "You need to be online to read this translation.";
         try {
           const res = await fetch(
             `/api/chapter?translation=${translation}&book=${book}&chapter=${chapter}`,
             { cache: "no-store" },
           );
           const data = (await res.json()) as ChapterData;
-          return { ...data, translation, book, chapter, verses: data.verses ?? [] };
+          if (data.verses?.length) return { ...data, translation, book, chapter };
+          if (data.error) reason = data.error;
         } catch {
-          return {
-            translation,
-            book,
-            chapter,
-            verses: [],
-            error: "You need to be online to read this translation.",
-          };
+          /* offline: fall back below */
         }
+        // Offline, or NIV couldn't load: show the bundled English Bible
+        // instead of an empty page, and say why.
+        try {
+          const offline = await getOfflineChapterAny(OFFLINE_ENGLISH, book, chapter);
+          if (offline && offline.verses.length > 0) {
+            return { translation: offline.translation, book, chapter, verses: offline.verses, error: reason };
+          }
+        } catch {
+          /* device storage unavailable */
+        }
+        return { translation, book, chapter, verses: [], error: reason };
       }
 
       const cached = getCachedChapter(translation, book, chapter);

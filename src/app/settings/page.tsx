@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
-import { TRANSLATIONS } from "@/lib/bible/translations";
+import { VISIBLE_TRANSLATIONS } from "@/lib/bible/translations";
 import { TopBar } from "@/components/ui";
 import { CheckIcon, GlobeIcon, DownloadIcon, TrashIcon } from "@/components/icons";
 import {
@@ -250,7 +250,7 @@ export default function SettingsPage() {
         </div>
 
         <ul className="space-y-2.5">
-          {TRANSLATIONS.map((tr) => {
+          {VISIBLE_TRANSLATIONS.map((tr) => {
             const active = settings.translation === tr.code;
             return (
               <li key={tr.code}>

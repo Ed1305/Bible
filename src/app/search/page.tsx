@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { bookName } from "@/lib/bible/books";
-import { getTranslation } from "@/lib/bible/translations";
+import { OFFLINE_ENGLISH, getTranslation } from "@/lib/bible/translations";
 import { ReadLink } from "@/components/ReadLink";
 import { searchOffline } from "@/lib/offline";
 import { Chip } from "@/components/ui";
@@ -21,7 +21,12 @@ interface Result {
 
 export default function SearchPage() {
   const { settings, lang, t } = useStore();
-  const tr = getTranslation(settings.translation);
+  // NIV can't be searched (API.Bible text isn't kept on the server or device),
+  // so searches run on the bundled English Bible and open the hit in NIV.
+  const searchCode = getTranslation(settings.translation).onlineOnly
+    ? OFFLINE_ENGLISH
+    : settings.translation;
+  const tr = getTranslation(searchCode);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,7 +70,7 @@ export default function SearchPage() {
     setLoading(true);
     setTouched(true);
     let active = true;
-    const code = settings.translation;
+    const code = searchCode;
     const id = setTimeout(async () => {
       // Downloaded translation: search on-device, no network needed.
       let hits = await searchOffline(code, term).catch(() => null);
@@ -89,7 +94,7 @@ export default function SearchPage() {
       active = false;
       clearTimeout(id);
     };
-  }, [q, settings.translation]);
+  }, [q, searchCode]);
 
   const countLabel = useMemo(() => {
     if (!results.length) return "";
@@ -202,6 +207,12 @@ export default function SearchPage() {
           <p className="mb-3 text-[14px] text-muted">
             Search results for <span className="font-semibold text-ink">&lsquo;{term}&rsquo;</span>
             {countLabel && <span className="ml-1 text-[12px]">· {countLabel.toLowerCase()}</span>}
+          </p>
+        )}
+        {term.length >= 2 && searchCode !== settings.translation && (
+          <p className="-mt-2 mb-3 text-[12px] text-muted">
+            {getTranslation(settings.translation).abbr} can&apos;t be searched, so this searches the{" "}
+            {tr.name} ({tr.abbr}). Tap a result to read it in {getTranslation(settings.translation).abbr}.
           </p>
         )}
 

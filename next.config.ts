@@ -23,7 +23,12 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  env: { NEXT_PUBLIC_APP_VERSION: APP_VERSION },
+  env: {
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    // NIV (API.Bible) becomes the main English Bible once its key is set.
+    // Only whether a key exists is exposed, never the key itself.
+    NEXT_PUBLIC_NIV_ENABLED: process.env.API_BIBLE_KEY ? "1" : "",
+  },
   // Vercel serverless functions do NOT have `public/` on disk by default.
   // Trace the bundled offline packs into the API lambdas so the DB-less
   // fallbacks keep working in production.

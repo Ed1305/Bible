@@ -19,14 +19,6 @@ export interface TranslationMeta {
 
 export const TRANSLATIONS: TranslationMeta[] = [
   {
-    code: "ESV",
-    abbr: "BSB",
-    name: "Berean Standard Bible",
-    language: "English",
-    lang: "en",
-    ttsLang: "en-US",
-  },
-  {
     code: "NIV",
     abbr: "NIV",
     name: "New International Version",
@@ -34,6 +26,14 @@ export const TRANSLATIONS: TranslationMeta[] = [
     lang: "en",
     ttsLang: "en-US",
     onlineOnly: true,
+  },
+  {
+    code: "ESV",
+    abbr: "BSB",
+    name: "Berean Standard Bible",
+    language: "English",
+    lang: "en",
+    ttsLang: "en-US",
   },
   {
     code: "LSG",
@@ -72,7 +72,23 @@ export const TRANSLATIONS: TranslationMeta[] = [
 export const TRANSLATIONS_BY_CODE: Record<string, TranslationMeta> =
   Object.fromEntries(TRANSLATIONS.map((t) => [t.code, t]));
 
-export const DEFAULT_TRANSLATION = "ESV";
+/** True when the API.Bible key is set, so NIV can be read (online). */
+export const NIV_ENABLED = process.env.NEXT_PUBLIC_NIV_ENABLED === "1";
+
+/**
+ * The English Bible people start on: NIV once API.Bible is set up, otherwise
+ * the bundled BSB. The BSB stays as the offline English Bible either way: it
+ * is used for search, offline reading and as the fallback when NIV can't load.
+ */
+export const DEFAULT_TRANSLATION = NIV_ENABLED ? "NIV" : "ESV";
+
+/** The bundled English Bible that always works offline. */
+export const OFFLINE_ENGLISH = "ESV";
+
+/** Translations that can be picked right now (NIV only once it's set up). */
+export const VISIBLE_TRANSLATIONS: TranslationMeta[] = TRANSLATIONS.filter(
+  (t) => t.code !== "NIV" || NIV_ENABLED,
+);
 
 /** The short name to show for a stored translation id (unknown ids pass through). */
 export function translationLabel(code: string): string {

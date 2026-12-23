@@ -350,8 +350,9 @@ export default function ReaderView() {
       <article className="read-col px-6 pb-8 pt-5 md:px-8 md:pt-8">
         {!loading && data && data.verses.length > 0 && shownTranslation !== translation && (
           <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
-            {getTranslation(translation).language} has no text for this chapter yet, so you are reading
-            the {shownTr.name} ({shownTr.abbr}).
+            {onlineOnly
+              ? `${data.error ?? `${getTranslation(translation).abbr} isn't available right now.`} You are reading the ${shownTr.name} (${shownTr.abbr}) instead.`
+              : `${getTranslation(translation).language} has no text for this chapter yet, so you are reading the ${shownTr.name} (${shownTr.abbr}).`}
           </p>
         )}
         {loading && !verses.length ? (
