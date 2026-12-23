@@ -14,6 +14,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Cinzel, Montserrat } from 'next/font/google'
+import { translationLabel } from '@/lib/bible/translations'
 
 const cinzel = Cinzel({ subsets: ['latin'], weight: ['700'] })
 const montserrat = Montserrat({ subsets: ['latin'], weight: ['500', '600', '700', '800'] })
@@ -208,7 +209,7 @@ export default function ScriptureSplit({ full = false }: { full?: boolean }) {
   }, [shown, maxFont])
 
   const reference = shown
-    ? `${shown.reference}${shown.translation ? ` (${shown.translation})` : ''}`
+    ? `${shown.reference}${shown.translation ? ` (${translationLabel(shown.translation)})` : ''}`
     : ''
 
   return (

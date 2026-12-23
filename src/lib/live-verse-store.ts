@@ -17,7 +17,7 @@ const empty = (): LiveVerse => ({
   id: 1,
   reference: "",
   body: "",
-  translation: "KJV",
+  translation: "",
   visible: false,
   updated_at: new Date(0).toISOString(),
 });
@@ -43,7 +43,7 @@ function normalize(row: Partial<LiveVerse> | null | undefined): LiveVerse {
     id: 1,
     reference: String(row.reference ?? ""),
     body: String(row.body ?? ""),
-    translation: String(row.translation ?? "KJV"),
+    translation: String(row.translation ?? ""),
     visible: Boolean(row.visible),
     updated_at:
       typeof row.updated_at === "string"
@@ -69,7 +69,7 @@ async function ensureTable() {
       id integer primary key default 1,
       reference text not null default '',
       body text not null default '',
-      translation text not null default 'KJV',
+      translation text not null default '',
       visible boolean not null default false,
       updated_at timestamptz not null default now(),
       constraint live_verse_single_row check (id = 1)

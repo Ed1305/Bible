@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     const row = await setLiveVerse({
       reference: clean(body.reference, LIMITS.reference),
       body: clean(body.body, LIMITS.body),
-      translation: clean(body.translation, LIMITS.translation, "KJV"),
+      translation: clean(body.translation, LIMITS.translation, ""),
       visible: Boolean(body.visible),
     });
     return Response.json(row, NO_STORE);

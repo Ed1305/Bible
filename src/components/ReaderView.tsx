@@ -346,6 +346,12 @@ export default function ReaderView() {
       )}
 
       <article className="read-col px-6 pb-8 pt-5 md:px-8 md:pt-8">
+        {!loading && data && data.verses.length > 0 && shownTranslation !== translation && (
+          <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
+            {getTranslation(translation).language} has no text for this chapter yet, so you are reading
+            the {shownTr.name} ({shownTr.abbr}).
+          </p>
+        )}
         {loading && !verses.length ? (
           <div className="space-y-3">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -377,7 +383,7 @@ export default function ReaderView() {
                 chapter={chapter}
                 className="mt-3 block text-sm font-semibold text-accent"
               >
-                Read in English (ESV)
+                Read in English ({getTranslation("ESV").abbr})
               </ReadLink>
             )}
           </div>

@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: APP_NAME,
   keywords: [
-    "Bible", "Bible app", "offline Bible", "ESV", "audio Bible", "Bible study plan",
+    "Bible", "Bible app", "offline Bible", "Berean Standard Bible", "audio Bible", "Bible study plan",
     "French Bible", "Swahili Bible", "Lingala Bible", "Tshiluba Bible", "Biblia", "Bible en ligne",
   ],
   manifest: "/manifest.webmanifest",

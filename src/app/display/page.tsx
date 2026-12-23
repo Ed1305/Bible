@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import ScriptureSplit from '@/components/ScriptureSplit'
+import { translationLabel } from '@/lib/bible/translations'
 
 type LiveVerse = {
   id: number
@@ -216,7 +217,7 @@ function LowerThird() {
               <div>
                 <span className="reference">{shown.reference}</span>
                 {shown.translation && (
-                  <span className="translation">{shown.translation}</span>
+                  <span className="translation">{translationLabel(shown.translation)}</span>
                 )}
               </div>
               <div className="body">{shown.body}</div>

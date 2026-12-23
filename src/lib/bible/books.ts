@@ -11,7 +11,7 @@ export interface BookMeta {
 }
 
 // Canonical 66-book Protestant order with localized names.
-// English (ESV), French (Louis Segond), Swahili, Lingala, Tshiluba.
+// English (BSB), French (néo-Crampon), Swahili, Lingala, Tshiluba.
 export const BOOKS: BookMeta[] = [
   { slug: "genesis", testament: "OT", order: 1, chapters: 50, names: { en: "Genesis", fr: "Genèse", sw: "Mwanzo", ln: "Ebandeli", lua: "Ntuadijilu" } },
   { slug: "exodus", testament: "OT", order: 2, chapters: 40, names: { en: "Exodus", fr: "Exode", sw: "Kutoka", ln: "Kobima", lua: "Ekedu" } },

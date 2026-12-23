@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { BOOKS } from '@/lib/bible/books'
-import { TRANSLATIONS, getTranslation } from '@/lib/bible/translations'
+import { TRANSLATIONS, getTranslation, translationLabel } from '@/lib/bible/translations'
 import { trackFumsView } from '@/lib/fums'
 
 type LiveVerse = {
@@ -50,6 +50,10 @@ export default function Control() {
   // Licensed text (NIV): copyright to show with it, or why it didn't load.
   const [chapterCopyright, setChapterCopyright] = useState('')
   const [chapterError, setChapterError] = useState('')
+  // The translation the loaded text is really in. It differs from the one
+  // picked when that translation has no text for the chapter (e.g. Tshiluba)
+  // and the server fell back to English, so the overlay is labelled honestly.
+  const [loadedCode, setLoadedCode] = useState('ESV')
   const [startVerse, setStartVerse] = useState(16)
   const [endVerse, setEndVerse] = useState<number | ''>('')
 
@@ -125,6 +129,7 @@ export default function Control() {
         if (dead) return
         const vs: ChapterVerse[] = data.verses ?? []
         setChapterVerses(vs)
+        setLoadedCode(typeof data.translation === 'string' ? data.translation : translationCode)
         setChapterCopyright(typeof data.copyright === 'string' ? data.copyright : '')
         setChapterError(vs.length === 0 && typeof data.error === 'string' ? data.error : '')
         // API.Bible fair use: report each display of licensed text (NIV).
@@ -174,7 +179,7 @@ export default function Control() {
         await postLiveVerse(overlayKey, {
           reference: reference.trim(),
           body: body.trim(),
-          translation: translationCode,
+          translation: translationLabel(loadedCode),
           visible,
         }),
       )
@@ -191,7 +196,7 @@ export default function Control() {
         await postLiveVerse(overlayKey, {
           reference: live?.reference ?? '',
           body: live?.body ?? '',
-          translation: live?.translation ?? translationCode,
+          translation: live?.translation ?? translationLabel(loadedCode),
           visible: false,
         }),
       )
@@ -347,6 +352,12 @@ export default function Control() {
 
       {loadingChapter && (
         <p style={{ fontSize: 13, color: '#888', marginTop: 8 }}>Loading chapter…</p>
+      )}
+      {!loadingChapter && chapterVerses.length > 0 && loadedCode !== translationCode && (
+        <p style={{ fontSize: 13, color: '#8a5a00', marginTop: 8 }}>
+          {getTranslation(translationCode).language} has no text for this chapter, so this is{' '}
+          {getTranslation(loadedCode).name}. It will be labelled {translationLabel(loadedCode)} on screen.
+        </p>
       )}
       {!loadingChapter && chapterError && (
         <p style={{ fontSize: 13, color: '#b3261e', marginTop: 8 }}>{chapterError}</p>
