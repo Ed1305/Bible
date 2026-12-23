@@ -34,10 +34,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       {
-        // No other site may put the app inside a frame (clickjacking). The OBS
-        // overlay page /display is left out so it can still be embedded.
+        // No other site may put the app inside a frame (clickjacking).
         // (Same header key as above: the later rule wins, so repeat BASE_CSP.)
-        source: "/((?!display).*)",
+        source: "/:path*",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: `${BASE_CSP}; frame-ancestors 'none'` },

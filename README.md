@@ -82,10 +82,7 @@ so `npm run dev` / `npm run build && npm start` work out of the box.
 2. **(Optional)** Add a Postgres database (Vercel Marketplace → Neon/Supabase) and set the
    `DATABASE_URL` env var. Skip this step and the app still runs entirely on bundled packs.
 3. Deploy. Your site gets HTTPS automatically — required for PWA installs.
-4. **Scripture overlay password:** set `LIVE_VERSE_KEY` (Production and Preview) to a password
-   of your choice, then redeploy. `/control` asks for it in the *Overlay password* box before it
-   can show or clear a verse. Until it is set, nobody can change what `/display` shows.
-5. **NIV (optional):** set `API_BIBLE_KEY` to your [API.Bible](https://api.bible) key and
+4. **NIV (optional):** set `API_BIBLE_KEY` to your [API.Bible](https://api.bible) key and
    redeploy. NIV is then read live from API.Bible: it is online-only (no offline download),
    its copyright notice is shown with every passage, each display is reported to API.Bible's
    fair-use tracker (FUMS), and text is cached for at most 14 days, as API.Bible requires.

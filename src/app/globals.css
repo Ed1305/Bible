@@ -82,13 +82,6 @@ html {
   background: var(--bg);
 }
 
-/* OBS Browser Source — camera shows through; only the lower-third is painted. */
-html[data-overlay="1"],
-html[data-overlay="1"] body {
-  background: transparent !important;
-  color: transparent;
-}
-
 body {
   background: var(--bg);
   color: var(--text);
@@ -279,7 +272,7 @@ input, select, textarea, button {
   visibility: hidden;
   pointer-events: none;
 }
-/* Already shown this visit, or the OBS overlay: never show it. */
+/* Already shown this visit: never show it again. */
 html[data-splash="off"] .splash { display: none; }
 @keyframes splash-in {
   from { opacity: 0; transform: translateY(8px) scale(0.96); }

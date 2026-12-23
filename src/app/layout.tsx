@@ -5,8 +5,8 @@ import Providers from "@/components/Providers";
 import AppShell from "@/components/AppShell";
 import SplashScreen from "@/components/SplashScreen";
 
-// Show the splash once per visit, and never on the OBS overlay.
-const SPLASH_SCRIPT = `(function(){try{var d=document.documentElement;if(location.pathname.indexOf("/display")===0||sessionStorage.getItem("bible.splash")){d.setAttribute("data-splash","off");}else{sessionStorage.setItem("bible.splash","1");}}catch(e){}})();`;
+// Show the splash once per visit.
+const SPLASH_SCRIPT = `(function(){try{var d=document.documentElement;if(sessionStorage.getItem("bible.splash")){d.setAttribute("data-splash","off");}else{sessionStorage.setItem("bible.splash","1");}}catch(e){}})();`;
 
 const THEME_SCRIPT = `(function(){try{var s=JSON.parse(localStorage.getItem("bible.settings")||"{}");if(s.theme==="dark"){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();`;
 

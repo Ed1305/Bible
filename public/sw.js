@@ -149,15 +149,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache health or version checks, or the live overlay verse (a cached
-  // copy would put the previous verse on the stream first).
-  if (
-    url.pathname === "/api/health" ||
-    url.pathname === "/api/version" ||
-    url.pathname === "/api/live-verse"
-  ) {
-    return;
-  }
+  // Never cache health or version checks.
+  if (url.pathname === "/api/health" || url.pathname === "/api/version") return;
 
   // Licensed text (NIV via API.Bible) must not be kept on the device.
   if (url.pathname === "/api/chapter" && LICENSED.has(url.searchParams.get("translation"))) {
