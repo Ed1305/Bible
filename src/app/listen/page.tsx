@@ -15,6 +15,7 @@ import {
   PrevIcon,
   BookIcon,
 } from "@/components/icons";
+import { trackFumsView } from "@/lib/fums";
 
 function ListenInner() {
   const params = useSearchParams();
@@ -26,6 +27,7 @@ function ListenInner() {
   const tr = getTranslation(translation);
 
   const [verses, setVerses] = useState<VerseData[]>([]);
+  const [copyright, setCopyright] = useState("");
   const [loading, setLoading] = useState(true);
   const [current, setCurrent] = useState(-1);
   const [playing, setPlaying] = useState(false);
@@ -123,8 +125,11 @@ function ListenInner() {
     fetchChapter(translation, book, chapter).then((d) => {
       if (!on) return;
       setVerses(d.verses);
+      setCopyright(d.copyright ?? "");
       versesRef.current = d.verses;
       setLoading(false);
+      // API.Bible fair use: report each display of licensed text (NIV).
+      if (d.verses.length > 0) trackFumsView(d.fumsToken);
     });
     return () => {
       on = false;
@@ -464,6 +469,9 @@ function ListenInner() {
                 <span className="verse-num">{v.verse}</span>
               </p>
             ))}
+            {copyright && (
+              <p className="mt-4 font-sans text-[12px] leading-relaxed text-muted">{copyright}</p>
+            )}
           </div>
         )}
       </div>

@@ -7,6 +7,8 @@ const SHELL_CACHE = `${VERSION}-shell`;
 const API_CACHE = `${VERSION}-api`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const BIBLE_PACK_CACHE = "lumina-bible-packs";
+// Translations served live from API.Bible under licence: never cached here.
+const LICENSED = new Set(["NIV"]);
 
 const SHELL_URLS = [
   "/",
@@ -149,6 +151,11 @@ self.addEventListener("fetch", (event) => {
 
   // Never cache health or version checks.
   if (url.pathname === "/api/health" || url.pathname === "/api/version") return;
+
+  // Licensed text (NIV via API.Bible) must not be kept on the device.
+  if (url.pathname === "/api/chapter" && LICENSED.has(url.searchParams.get("translation"))) {
+    return;
+  }
 
   // Navigations: network-first, fall back to the matching app shell.
   if (request.mode === "navigate") {

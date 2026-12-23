@@ -63,6 +63,11 @@ function getBook(code: string, book: string): BookFile | null {
   return data;
 }
 
+/** Whether a full translation pack ships with the app for this code. */
+export function hasPack(code: string): boolean {
+  return Boolean(getManifest()?.packs.some((p) => p.code === code));
+}
+
 /** Serve one chapter straight from the bundled pack files. */
 export function getPackChapter(code: string, book: string, chapter: number) {
   const data = getBook(code, book);

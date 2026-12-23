@@ -9,7 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { DEFAULT_TRANSLATION, getTranslation } from "./bible/translations";
+import {
+  DEFAULT_TRANSLATION,
+  NIV_ENABLED,
+  OFFLINE_ENGLISH,
+  getTranslation,
+} from "./bible/translations";
 import { BOOKS_BY_SLUG, type LangCode, type Testament } from "./bible/books";
 import { ui, type UiStrings } from "./bible/i18n";
 import { getOfflineChapterAny } from "./offline";
@@ -27,6 +32,12 @@ export interface ChapterData {
   book: string;
   chapter: number;
   verses: VerseData[];
+  /** Copyright notice that must be shown with licensed text (NIV). */
+  copyright?: string;
+  /** API.Bible fair-use token to report when licensed text is shown. */
+  fumsToken?: string | null;
+  /** Why a licensed translation couldn't be loaded. */
+  error?: string;
 }
 
 export interface Prayer {
@@ -48,6 +59,8 @@ interface Settings {
   textScale: number;
   theme: ThemeMode;
   lastTestament: Testament;
+  /** Set once people have been moved from the BSB to NIV. */
+  nivSwitched?: boolean;
 }
 
 interface UserData {
@@ -83,6 +96,7 @@ const DEFAULT_USER: UserData = {
 interface StoreValue {
   ready: boolean;
   online: boolean;
+  saveFailed: boolean;
   settings: Settings;
   user: UserData;
   lang: LangCode;
@@ -117,6 +131,51 @@ const SETTINGS_KEY = "bible.settings";
 const USER_KEY = "bible.user";
 const chapterCacheKey = (tr: string, b: string, c: number) => `bible.ch.${tr}.${b}.${c}`;
 
+// Chapters used to be copied into localStorage as well. The whole book is
+// already kept in IndexedDB by `offline.ts`, and those copies filled the ~5 MB
+// localStorage quota after about one Bible, after which bookmarks, prayers and
+// journal entries silently stopped saving. Chapters now live in memory only,
+// and old copies are cleared on start-up to give that space back.
+const CHAPTER_COPY_PREFIX = "bible.ch.";
+const chapterMemory = new Map<string, ChapterData>();
+
+function purgeChapterCopies(): void {
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CHAPTER_COPY_PREFIX)) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Save a value, clearing old chapter copies and trying once more if storage is full. */
+function saveLocal(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    purgeChapterCopies();
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** Re-key bookmarks, highlights and notes saved in one translation to another. */
+function moveEnglishMarks(u: Partial<UserData>, from: string, to: string): void {
+  const re = (k: string) => (k.startsWith(`${from}:`) ? `${to}:${k.slice(from.length + 1)}` : k);
+  if (Array.isArray(u.bookmarks)) u.bookmarks = Array.from(new Set(u.bookmarks.map(re)));
+  if (u.highlights) u.highlights = Object.fromEntries(Object.entries(u.highlights).map(([k, v]) => [re(k), v]));
+  if (u.notes) u.notes = Object.fromEntries(Object.entries(u.notes).map(([k, v]) => [re(k), v]));
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
@@ -127,6 +186,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     lastTestament: "OT",
   });
   const [user, setUser] = useState<UserData>(DEFAULT_USER);
+  // True when the latest bookmarks/prayers/journal could not be saved on this device.
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // hydrate
   useEffect(() => {
@@ -135,17 +196,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const rawU = localStorage.getItem(USER_KEY);
       const parsedS = rawS ? JSON.parse(rawS) : {};
       const parsedU = rawU ? JSON.parse(rawU) : {};
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates user state from localStorage on mount
-      if (rawU) setUser((p) => ({ ...p, ...parsedU }));
       const theme: ThemeMode = parsedS.theme === "dark" ? "dark" : "light";
       let lastTestament: Testament =
         parsedS.lastTestament === "NT" ? "NT" : "OT";
       if (parsedS.lastTestament !== "OT" && parsedS.lastTestament !== "NT") {
         lastTestament = BOOKS_BY_SLUG[parsedU.lastRead?.book]?.testament ?? "OT";
       }
+      // NIV replaces the BSB as the main English Bible once it's set up: move
+      // people who were on the BSB over, once (they can switch back).
+      let translation: string =
+        typeof parsedS.translation === "string" ? parsedS.translation : DEFAULT_TRANSLATION;
+      let nivSwitched = parsedS.nivSwitched === true;
+      let switchingToNiv = false;
+      if (NIV_ENABLED && !nivSwitched) {
+        if (translation === OFFLINE_ENGLISH) {
+          translation = "NIV";
+          switchingToNiv = true;
+        }
+        nivSwitched = true;
+      }
+      if (!NIV_ENABLED && translation === "NIV") translation = OFFLINE_ENGLISH;
+      // Carry BSB bookmarks, highlights and notes over to NIV with the switch,
+      // so they still show up while reading (same verse numbers).
+      if (switchingToNiv && rawU) moveEnglishMarks(parsedU, OFFLINE_ENGLISH, "NIV");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates user state from localStorage on mount
+      if (rawU) setUser((p) => ({ ...p, ...parsedU }));
       setSettings((p) => ({
         ...p,
         ...parsedS,
+        translation,
+        nivSwitched,
         theme,
         lastTestament,
         textScale: typeof parsedS.textScale === "number" ? parsedS.textScale : p.textScale,
@@ -153,6 +233,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    purgeChapterCopies();
     setOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     setReady(true);
   }, []);
@@ -160,20 +241,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // persist
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      /* ignore */
-    }
+    saveLocal(SETTINGS_KEY, JSON.stringify(settings));
   }, [settings, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-    } catch {
-      /* ignore */
-    }
+    const ok = saveLocal(USER_KEY, JSON.stringify(user));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reflects whether the save above worked
+    setSaveFailed(!ok);
   }, [user, ready]);
 
   // online/offline
@@ -353,19 +428,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const getCachedChapter = useCallback(
     (translation: string, book: string, chapter: number): ChapterData | null => {
-      try {
-        const raw = localStorage.getItem(chapterCacheKey(translation, book, chapter));
-        if (raw) return JSON.parse(raw) as ChapterData;
-      } catch {
-        /* ignore */
-      }
-      return null;
+      return chapterMemory.get(chapterCacheKey(translation, book, chapter)) ?? null;
     },
     [],
   );
 
   const fetchChapter = useCallback(
     async (translation: string, book: string, chapter: number): Promise<ChapterData> => {
+      // Licensed translations (NIV) are online-only: no device copies, no
+      // falling back to another translation's offline text.
+      if (getTranslation(translation).onlineOnly) {
+        let reason = "You need to be online to read this translation.";
+        try {
+          const res = await fetch(
+            `/api/chapter?translation=${translation}&book=${book}&chapter=${chapter}`,
+            { cache: "no-store" },
+          );
+          const data = (await res.json()) as ChapterData;
+          if (data.verses?.length) return { ...data, translation, book, chapter };
+          if (data.error) reason = data.error;
+        } catch {
+          /* offline: fall back below */
+        }
+        // Offline, or NIV couldn't load: show the bundled English Bible
+        // instead of an empty page, and say why.
+        try {
+          const offline = await getOfflineChapterAny(OFFLINE_ENGLISH, book, chapter);
+          if (offline && offline.verses.length > 0) {
+            return { translation: offline.translation, book, chapter, verses: offline.verses, error: reason };
+          }
+        } catch {
+          /* device storage unavailable */
+        }
+        return { translation, book, chapter, verses: [], error: reason };
+      }
+
       const cached = getCachedChapter(translation, book, chapter);
 
       // 1. Offline-first: IndexedDB, Cache Storage, then bundled /bible JSON.
@@ -373,18 +470,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const offline = await getOfflineChapterAny(translation, book, chapter);
         if (offline && offline.verses.length > 0) {
           const data = { translation: offline.translation, book, chapter, verses: offline.verses };
-          try {
-            localStorage.setItem(chapterCacheKey(data.translation, book, chapter), JSON.stringify(data));
-          } catch {
-            /* ignore quota */
-          }
+          chapterMemory.set(chapterCacheKey(translation, book, chapter), data);
           return data;
         }
       } catch {
         /* device storage unavailable — continue with other sources */
       }
 
-      // 2. Network (DB / bundled packs / upstream), mirrored into localStorage.
+      // 2. Network (DB / bundled packs / upstream), kept in memory for this session.
       try {
         const res = await fetch(
           `/api/chapter?translation=${translation}&book=${book}&chapter=${chapter}`,
@@ -392,14 +485,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error("bad");
         const data = (await res.json()) as ChapterData;
         if (data.verses.length > 0) {
-          try {
-            localStorage.setItem(
-              chapterCacheKey(data.translation, book, chapter),
-              JSON.stringify(data),
-            );
-          } catch {
-            /* ignore quota */
-          }
+          chapterMemory.set(chapterCacheKey(translation, book, chapter), data);
           return data;
         }
       } catch {
@@ -417,6 +503,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       ready,
       online,
+      saveFailed,
       settings,
       user,
       lang,
@@ -445,7 +532,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       getCachedChapter,
     }),
     [
-      ready, online, settings, user, lang, t, setTranslation, setTextScale, setTheme,
+      ready, online, saveFailed, settings, user, lang, t, setTranslation, setTextScale, setTheme,
       setLastTestament, verseKey,
       toggleBookmark, removeBookmark, toggleHighlight, setNote, isBookmarked, isHighlighted, getNote,
       setLastRead, togglePlanDay, completedDays, addPrayer, togglePrayer, deletePrayer,

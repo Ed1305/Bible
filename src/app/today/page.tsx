@@ -65,7 +65,7 @@ export default function TodayPage() {
 
       {/* Verse of the day */}
       <ReadLink
-        translation="ESV"
+        translation={settings.translation}
         book={votd.book}
         chapter={votd.chapter}
         className="mt-4 block overflow-hidden rounded-[20px] bg-gradient-to-br from-navy-2 to-navy p-5 text-white shadow-soft"

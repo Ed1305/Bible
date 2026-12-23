@@ -3,10 +3,21 @@ import { verses } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { fetchRemoteChapter } from "@/lib/bible/remote";
 import { getPackChapter } from "@/lib/bible/packs.server";
+import { parseChapterQuery } from "@/lib/security/validate";
+import {
+  LicensedTextError,
+  fetchLicensedChapter,
+  isLicensedTranslation,
+} from "@/lib/bible/apibible.server";
 
 export const dynamic = "force-dynamic";
 
-const IMMUTABLE = { headers: { "Cache-Control": "public, max-age=31536000, immutable" } };
+// A chapter's text can change when the packs are regenerated or a database
+// row is fixed, so browsers re-check daily instead of keeping it for a year.
+const CACHE_TEXT = "public, max-age=86400, stale-while-revalidate=604800";
+// A fallback (English shown because the translation has no text for this
+// chapter yet) must not stick: the real text should show as soon as it exists.
+const CACHE_FALLBACK = "public, max-age=300";
 
 function chapterResponse(
   translation: string,
@@ -15,7 +26,29 @@ function chapterResponse(
   verseRows: { verse: number; heading: string | null; text: string }[],
   extra?: Record<string, unknown>,
 ) {
-  return Response.json({ translation, book, chapter, verses: verseRows, ...extra }, IMMUTABLE);
+  const cacheControl = extra?.fallback ? CACHE_FALLBACK : CACHE_TEXT;
+  return Response.json(
+    { translation, book, chapter, verses: verseRows, ...extra },
+    { headers: { "Cache-Control": cacheControl } },
+  );
+}
+
+/**
+ * How many verses a complete chapter should have, taken from the bundled
+ * English pack (same versification). Used to ignore partial chapters in the
+ * database, such as the sample verses `npm run seed` adds (John 3 has only
+ * verses 16-17 there for some translations), which would otherwise be shown
+ * as if they were the whole chapter.
+ */
+function expectedVerseCount(book: string, chapter: number): number | null {
+  const reference = getPackChapter("ESV", book, chapter);
+  return reference ? reference.length : null;
+}
+
+function isCompleteChapter(rowCount: number, book: string, chapter: number): boolean {
+  const expected = expectedVerseCount(book, chapter);
+  // Allow a couple of verses' difference for verses some translations omit.
+  return expected === null || rowCount >= expected - 2;
 }
 
 async function insertVerses(
@@ -24,20 +57,22 @@ async function insertVerses(
   chapter: number,
   rows: { verse: number; heading: string | null; text: string }[],
 ) {
+  if (rows.length === 0) return;
   try {
-    for (const v of rows) {
-      await db
-        .insert(verses)
-        .values({
+    // One insert for the whole chapter instead of one round trip per verse.
+    await db
+      .insert(verses)
+      .values(
+        rows.map((v) => ({
           translation,
           bookSlug: book,
           chapter,
           verse: v.verse,
           heading: v.heading,
           text: v.text,
-        })
-        .onConflictDoNothing();
-    }
+        })),
+      )
+      .onConflictDoNothing();
   } catch {
     // non-blocking — the bundled offline packs still serve the content
   }
@@ -45,15 +80,48 @@ async function insertVerses(
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const translation = searchParams.get("translation") ?? "ESV";
-  const book = searchParams.get("book") ?? "";
-  const chapter = Number(searchParams.get("chapter") ?? "1");
-
-  if (!book || Number.isNaN(chapter)) {
+  // Only known translations, books and chapter numbers get past here.
+  const query = parseChapterQuery(searchParams);
+  if (!query) {
     return Response.json({ error: "Invalid parameters" }, { status: 400 });
   }
+  const { translation, book, chapter } = query;
 
-  // 1. Database first (curated/seeded content, then anything cached upstream).
+  // 0. Licensed translations (NIV) come live from API.Bible: never from the
+  //    packs or the database, and never cached by browsers for long.
+  if (isLicensedTranslation(translation)) {
+    try {
+      const licensed = await fetchLicensedChapter(translation, book, chapter);
+      return Response.json(
+        {
+          translation,
+          book,
+          chapter,
+          verses: licensed.verses,
+          copyright: licensed.copyright,
+          fumsToken: licensed.fumsToken,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (err) {
+      const e = err instanceof LicensedTextError ? err : new LicensedTextError("Unavailable", 502);
+      return Response.json(
+        { translation, book, chapter, verses: [], error: e.message },
+        { status: e.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  // 1. Bundled offline pack (ships with the repo, needs no network). The packs
+  //    are the source of truth: they come first so rows the database cached
+  //    from older pack versions (before a text or versification fix) can never
+  //    override the current bundled text.
+  const fromPack = getPackChapter(translation, book, chapter);
+  if (fromPack) {
+    return chapterResponse(translation, book, chapter, fromPack);
+  }
+
+  // 2. Database (curated/seeded content, then anything cached from upstream).
   try {
     const rows = await db
       .select()
@@ -67,18 +135,11 @@ export async function GET(request: Request) {
       )
       .orderBy(asc(verses.verse));
 
-    if (rows.length > 0) {
+    if (rows.length > 0 && isCompleteChapter(rows.length, book, chapter)) {
       return chapterResponse(translation, book, chapter, rows);
     }
   } catch {
     // database unavailable — continue to the other sources
-  }
-
-  // 2. Bundled offline pack (ships with the repo, needs no network).
-  const fromPack = getPackChapter(translation, book, chapter);
-  if (fromPack) {
-    await insertVerses(translation, book, chapter, fromPack);
-    return chapterResponse(translation, book, chapter, fromPack);
   }
 
   // 3. On-demand fetch from upstream Bible sources, cached to the database.
@@ -90,6 +151,14 @@ export async function GET(request: Request) {
 
   // 4. Fall back to English if the requested translation is unavailable.
   if (translation !== "ESV") {
+    const packEsv = getPackChapter("ESV", book, chapter);
+    if (packEsv) {
+      return chapterResponse("ESV", book, chapter, packEsv, {
+        requestedTranslation: translation,
+        fallback: true,
+      });
+    }
+
     try {
       const fallbackRows = await db
         .select()
@@ -103,7 +172,7 @@ export async function GET(request: Request) {
         )
         .orderBy(asc(verses.verse));
 
-      if (fallbackRows.length > 0) {
+      if (fallbackRows.length > 0 && isCompleteChapter(fallbackRows.length, book, chapter)) {
         return chapterResponse("ESV", book, chapter, fallbackRows, {
           requestedTranslation: translation,
           fallback: true,
@@ -111,15 +180,6 @@ export async function GET(request: Request) {
       }
     } catch {
       // fall through
-    }
-
-    const packEsv = getPackChapter("ESV", book, chapter);
-    if (packEsv) {
-      await insertVerses("ESV", book, chapter, packEsv);
-      return chapterResponse("ESV", book, chapter, packEsv, {
-        requestedTranslation: translation,
-        fallback: true,
-      });
     }
 
     const remoteEsv = await fetchRemoteChapter("ESV", book, chapter);
@@ -132,5 +192,8 @@ export async function GET(request: Request) {
     }
   }
 
-  return Response.json({ translation, book, chapter, verses: [] });
+  return Response.json(
+    { translation, book, chapter, verses: [] },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

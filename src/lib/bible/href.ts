@@ -1,3 +1,4 @@
+import { DEFAULT_TRANSLATION } from "./translations";
 export function readHref(
   translation: string,
   book: string,
@@ -28,7 +29,7 @@ export function parseReadLocation(
     };
   }
   return {
-    translation: search.get("translation") || "ESV",
+    translation: search.get("translation") || DEFAULT_TRANSLATION,
     book: search.get("book") || "genesis",
     chapter: Number(search.get("chapter")) || 1,
     verse,

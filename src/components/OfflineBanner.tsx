@@ -4,7 +4,17 @@ import { useStore } from "@/lib/store";
 import { WifiOffIcon, RefreshIcon } from "./icons";
 
 export default function OfflineBanner() {
-  const { online, t, ready } = useStore();
+  const { online, t, ready, saveFailed } = useStore();
+  if (ready && saveFailed) {
+    return (
+      <div role="alert" className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-2 safe-top">
+        <div className="pointer-events-auto w-full shell-w rounded-xl bg-[#8c1d18] px-4 py-2 text-xs font-semibold text-white shadow-float">
+          Your latest bookmarks, notes, prayers or journal entries could not be saved on this
+          device because this browser&apos;s storage is full or blocked.
+        </div>
+      </div>
+    );
+  }
   if (!ready || online) return null;
 
   return (

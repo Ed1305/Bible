@@ -6,7 +6,8 @@ import { useStore, type ChapterData } from "@/lib/store";
 import { BOOKS_BY_SLUG, bookName } from "@/lib/bible/books";
 import { getTranslation } from "@/lib/bible/translations";
 import { parseReadLocation } from "@/lib/bible/href";
-import { downloadPack, isPackDownloaded } from "@/lib/offline";
+import { downloadPack, isBookOnDevice, isPackDownloaded } from "@/lib/offline";
+import { trackFumsView } from "@/lib/fums";
 import { ReadLink } from "@/components/ReadLink";
 import Link from "next/link";
 import {
@@ -85,14 +86,18 @@ export default function ReaderView() {
       if (!active) return;
       setData(d);
       setLoading(false);
+      // API.Bible fair use: report each display of licensed text (NIV).
+      if (d.verses.length > 0) trackFumsView(d.fumsToken);
     });
     setLastRead(book, chapter);
     setPicked(null);
     setShowChapters(false);
     setDownloaded(!!getCachedChapter(translation, book, chapter));
-    void isPackDownloaded(translation).then((yes) => {
-      if (active && yes) setDownloaded(true);
-    });
+    void Promise.all([isPackDownloaded(translation), isBookOnDevice(translation, book)]).then(
+      ([pack, bookSaved]) => {
+        if (active && (pack || bookSaved)) setDownloaded(true);
+      },
+    );
     return () => {
       active = false;
     };
@@ -124,6 +129,7 @@ export default function ReaderView() {
   const dark = settings.theme === "dark";
   const shownTranslation = data?.translation || translation;
   const shownTr = getTranslation(shownTranslation);
+  const onlineOnly = !!getTranslation(translation).onlineOnly;
 
   const onShare = useCallback(
     async (verse: number, text: string) => {
@@ -257,6 +263,7 @@ export default function ReaderView() {
           >
             {dark ? <SunIcon className="h-4.5 w-4.5" /> : <MoonIcon className="h-4.5 w-4.5" />}
           </button>
+          {!onlineOnly && (
           <button
             onClick={() => void onDownload()}
             disabled={downloading}
@@ -268,6 +275,7 @@ export default function ReaderView() {
           >
             {downloaded ? <CheckIcon className="h-4.5 w-4.5" /> : <DownloadIcon className="h-4.5 w-4.5" />}
           </button>
+          )}
           </div>
         </div>
 
@@ -340,6 +348,13 @@ export default function ReaderView() {
       )}
 
       <article className="read-col px-6 pb-8 pt-5 md:px-8 md:pt-8">
+        {!loading && data && data.verses.length > 0 && shownTranslation !== translation && (
+          <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
+            {onlineOnly
+              ? `${data.error ?? `${getTranslation(translation).abbr} isn't available right now.`} You are reading the ${shownTr.name} (${shownTr.abbr}) instead.`
+              : `${getTranslation(translation).language} has no text for this chapter yet, so you are reading the ${shownTr.name} (${shownTr.abbr}).`}
+          </p>
+        )}
         {loading && !verses.length ? (
           <div className="space-y-3">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -350,8 +365,11 @@ export default function ReaderView() {
           <div className="mt-10 text-center">
             <p className="font-serif text-lg text-ink">{bookName(book, lang)} {chapter}</p>
             <p className="mt-2 text-sm text-muted">
-              Unable to load {bookName(book, lang)} {chapter}. Download this Bible in Settings, or check your connection.
+              {onlineOnly
+                ? data?.error || `Unable to load ${bookName(book, lang)} ${chapter}. Check your connection.`
+                : `Unable to load ${bookName(book, lang)} ${chapter}. Download this Bible in Settings, or check your connection.`}
             </p>
+            {!onlineOnly && (
             <button
               type="button"
               onClick={() => void onDownload()}
@@ -360,6 +378,7 @@ export default function ReaderView() {
             >
               {downloading ? t.downloading : t.downloadOffline}
             </button>
+            )}
             {translation !== "ESV" && (
               <ReadLink
                 translation="ESV"
@@ -367,7 +386,7 @@ export default function ReaderView() {
                 chapter={chapter}
                 className="mt-3 block text-sm font-semibold text-accent"
               >
-                Read in English (ESV)
+                Read in English ({getTranslation("ESV").abbr})
               </ReadLink>
             )}
           </div>
@@ -403,6 +422,11 @@ export default function ReaderView() {
                 </p>
               </div>
             ))}
+            {data?.copyright && (
+              <p className="mt-6 border-t border-line pt-3 font-sans text-[12px] leading-relaxed text-muted">
+                {data.copyright}
+              </p>
+            )}
           </div>
         )}
 
