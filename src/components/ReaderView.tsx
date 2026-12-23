@@ -6,7 +6,7 @@ import { useStore, type ChapterData } from "@/lib/store";
 import { BOOKS_BY_SLUG, bookName } from "@/lib/bible/books";
 import { getTranslation } from "@/lib/bible/translations";
 import { parseReadLocation } from "@/lib/bible/href";
-import { downloadPack, isPackDownloaded } from "@/lib/offline";
+import { downloadPack, isBookOnDevice, isPackDownloaded } from "@/lib/offline";
 import { trackFumsView } from "@/lib/fums";
 import { ReadLink } from "@/components/ReadLink";
 import Link from "next/link";
@@ -93,9 +93,11 @@ export default function ReaderView() {
     setPicked(null);
     setShowChapters(false);
     setDownloaded(!!getCachedChapter(translation, book, chapter));
-    void isPackDownloaded(translation).then((yes) => {
-      if (active && yes) setDownloaded(true);
-    });
+    void Promise.all([isPackDownloaded(translation), isBookOnDevice(translation, book)]).then(
+      ([pack, bookSaved]) => {
+        if (active && (pack || bookSaved)) setDownloaded(true);
+      },
+    );
     return () => {
       active = false;
     };

@@ -108,6 +108,11 @@ export async function getOfflineIndex(): Promise<OfflineIndex> {
   }
 }
 
+/** True when this book of this translation is stored on the device (readable offline). */
+export async function isBookOnDevice(code: string, book: string): Promise<boolean> {
+  return (await readBookFromIdb(code, book)) !== null;
+}
+
 export async function getPackState(code: string): Promise<PackState | null> {
   const index = await getOfflineIndex();
   return index[code] ?? null;

@@ -89,6 +89,7 @@ const DEFAULT_USER: UserData = {
 interface StoreValue {
   ready: boolean;
   online: boolean;
+  saveFailed: boolean;
   settings: Settings;
   user: UserData;
   lang: LangCode;
@@ -123,6 +124,43 @@ const SETTINGS_KEY = "bible.settings";
 const USER_KEY = "bible.user";
 const chapterCacheKey = (tr: string, b: string, c: number) => `bible.ch.${tr}.${b}.${c}`;
 
+// Chapters used to be copied into localStorage as well. The whole book is
+// already kept in IndexedDB by `offline.ts`, and those copies filled the ~5 MB
+// localStorage quota after about one Bible, after which bookmarks, prayers and
+// journal entries silently stopped saving. Chapters now live in memory only,
+// and old copies are cleared on start-up to give that space back.
+const CHAPTER_COPY_PREFIX = "bible.ch.";
+const chapterMemory = new Map<string, ChapterData>();
+
+function purgeChapterCopies(): void {
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CHAPTER_COPY_PREFIX)) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Save a value, clearing old chapter copies and trying once more if storage is full. */
+function saveLocal(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    purgeChapterCopies();
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
@@ -133,6 +171,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     lastTestament: "OT",
   });
   const [user, setUser] = useState<UserData>(DEFAULT_USER);
+  // True when the latest bookmarks/prayers/journal could not be saved on this device.
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // hydrate
   useEffect(() => {
@@ -159,6 +199,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    purgeChapterCopies();
     setOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     setReady(true);
   }, []);
@@ -166,20 +207,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // persist
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      /* ignore */
-    }
+    saveLocal(SETTINGS_KEY, JSON.stringify(settings));
   }, [settings, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-    } catch {
-      /* ignore */
-    }
+    const ok = saveLocal(USER_KEY, JSON.stringify(user));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reflects whether the save above worked
+    setSaveFailed(!ok);
   }, [user, ready]);
 
   // online/offline
@@ -359,13 +394,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const getCachedChapter = useCallback(
     (translation: string, book: string, chapter: number): ChapterData | null => {
-      try {
-        const raw = localStorage.getItem(chapterCacheKey(translation, book, chapter));
-        if (raw) return JSON.parse(raw) as ChapterData;
-      } catch {
-        /* ignore */
-      }
-      return null;
+      return chapterMemory.get(chapterCacheKey(translation, book, chapter)) ?? null;
     },
     [],
   );
@@ -400,18 +429,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const offline = await getOfflineChapterAny(translation, book, chapter);
         if (offline && offline.verses.length > 0) {
           const data = { translation: offline.translation, book, chapter, verses: offline.verses };
-          try {
-            localStorage.setItem(chapterCacheKey(data.translation, book, chapter), JSON.stringify(data));
-          } catch {
-            /* ignore quota */
-          }
+          chapterMemory.set(chapterCacheKey(translation, book, chapter), data);
           return data;
         }
       } catch {
         /* device storage unavailable — continue with other sources */
       }
 
-      // 2. Network (DB / bundled packs / upstream), mirrored into localStorage.
+      // 2. Network (DB / bundled packs / upstream), kept in memory for this session.
       try {
         const res = await fetch(
           `/api/chapter?translation=${translation}&book=${book}&chapter=${chapter}`,
@@ -419,14 +444,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error("bad");
         const data = (await res.json()) as ChapterData;
         if (data.verses.length > 0) {
-          try {
-            localStorage.setItem(
-              chapterCacheKey(data.translation, book, chapter),
-              JSON.stringify(data),
-            );
-          } catch {
-            /* ignore quota */
-          }
+          chapterMemory.set(chapterCacheKey(translation, book, chapter), data);
           return data;
         }
       } catch {
@@ -444,6 +462,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       ready,
       online,
+      saveFailed,
       settings,
       user,
       lang,
@@ -472,7 +491,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       getCachedChapter,
     }),
     [
-      ready, online, settings, user, lang, t, setTranslation, setTextScale, setTheme,
+      ready, online, saveFailed, settings, user, lang, t, setTranslation, setTextScale, setTheme,
       setLastTestament, verseKey,
       toggleBookmark, removeBookmark, toggleHighlight, setNote, isBookmarked, isHighlighted, getNote,
       setLastRead, togglePlanDay, completedDays, addPrayer, togglePrayer, deletePrayer,
